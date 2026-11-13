@@ -43,25 +43,53 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Root", "Tune", "MIDI out", "Lights"},
 };
 
-/* the screen's colours: the cover of Ambient 1: Music for Airports (1978), as the web app and the site.
- * The map's paper, its ink; the land's greens for the pad (the chord) and the scale, its rivers for the
- * bells; the bass and the pulse in darker inks. Each layer has a pale tint for the shapes at rest. */
-#define K_BG RGB(246, 238, 181)
-#define K_PANEL RGB(255, 251, 224)
-#define K_LINE RGB(208, 214, 150)
-#define K_DIM RGB(112, 106, 58)
-#define K_TEXT RGB(29, 27, 2)
-#define K_ACC RGB(64, 128, 124)          /* the accent: the page, the knob being turned, a message's word */
-#define K_BELL RGB(84, 153, 149)
-#define K_BELL_T RGB(176, 214, 206)
-#define K_PAD RGB(112, 142, 62)
-#define K_PAD_T RGB(208, 220, 146)
-#define K_PULSE RGB(70, 66, 28)
-#define K_PULSE_T RGB(214, 214, 160)
-#define K_BASS RGB(138, 128, 52)
-#define K_BASS_T RGB(222, 218, 160)
-#define K_FROST RGB(60, 132, 160)
-#define K_FROST_T RGB(170, 210, 216)
+/* the screen's colours: Murmuration's night (ui/design-concept.md Part 2), as 0xRRGGBB so they can cross-fade;
+ * c565() makes them the panel's. The night's neutrals, then each flock state's mood: primary, secondary,
+ * highlight and the sky's glow; and the note spectrum (a pitch class, a colour) */
+#define N0 0x04050Du                   /* night-0: the deepest, the header, the top of the sky */
+#define N1 0x070A1Au                   /* night-1: the knob strip */
+#define N2 0x0E1330u                   /* night-2: raised panels (the knob being turned, cards) */
+#define HAIR 0x252C4Cu                 /* hairlines: rules, tracks, empty steps */
+#define HAIR2 0x3A4370u                /* a brighter hairline: a card's edge */
+#define TX1 0xEEF2FFu                  /* text */
+#define TX2 0xA3AED3u                  /* secondary text: labels */
+#define TX3 0x6B769Cu                  /* hints only */
+#define DAWN 0xFAC478u                 /* the dawn line */
+enum { M_P, M_S, M_H, M_G };
+static const uint32_t MOOD[4][4] = {
+    {0x4FA3FFu, 0x2B4BD8u, 0x9BE7FFu, 0x0B1A4Au},   /* Wander: drift blue, deep tide, mist */
+    {0x2EF2B5u, 0x9B5CFFu, 0xFF5FD2u, 0x16123Fu},   /* Flock: aurora teal, violet, pink */
+    {0xFFD66Bu, 0xFFB13Bu, 0xFFF6DCu, 0x1E1630u},   /* Motif: star gold, halo amber, star white */
+    {0xFF6A3Du, 0xFF2E63u, 0xFFE45Cu, 0x2A0E1Eu},   /* Scatter: ember, spark red, flash yellow */
+};
+static const uint32_t NOTE_RGB[12] = {0xFF5A6Eu, 0xFF7A45u, 0xFFA234u, 0xFFC93Cu, 0xE4EA4Au, 0x9BE15Du,
+                                      0x3FD98Au, 0x2EDCC8u, 0x3BB8FFu, 0x5B8CFFu, 0x8E6BFFu, 0xD45CFFu};
+#define C565(c) ((uint16_t)(((c) >> 8 & 0xF800u) | ((c) >> 5 & 0x07E0u) | ((c) >> 3 & 0x1Fu)))   /* (a constant) */
+__attribute__((unused)) static uint16_t c565(uint32_t c) { return C565(c); }
+__attribute__((unused)) static uint32_t mix24(uint32_t a, uint32_t b, uint32_t t)   /* t 0..256: a -> b */
+{
+    uint32_t r = ((a >> 16 & 255u) * (256u - t) + (b >> 16 & 255u) * t) >> 8;
+    uint32_t g = ((a >> 8 & 255u) * (256u - t) + (b >> 8 & 255u) * t) >> 8;
+    uint32_t bl = ((a & 255u) * (256u - t) + (b & 255u) * t) >> 8;
+    return r << 16 | g << 8 | bl;
+}
+/* AMB-1's names for the colours, on the night */
+#define K_BG C565(N0)
+#define K_PANEL C565(N2)
+#define K_LINE C565(HAIR)
+#define K_DIM C565(TX3)
+#define K_TEXT C565(TX1)
+#define K_ACC C565(0x9BE7FFu)
+#define K_BELL C565(0x4FA3FFu)
+#define K_BELL_T C565(0x2B4BD8u)
+#define K_PAD C565(0x2EF2B5u)
+#define K_PAD_T C565(HAIR2)
+#define K_PULSE C565(TX2)
+#define K_PULSE_T C565(HAIR2)
+#define K_BASS C565(0xFFD66Bu)
+#define K_BASS_T C565(HAIR2)
+#define K_FROST C565(0x9BE7FFu)
+#define K_FROST_T C565(HAIR2)
 
 static struct {
     uint8_t view;
