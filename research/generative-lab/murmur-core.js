@@ -59,7 +59,10 @@
     { name: 'Major pentatonic', w: [255, 8, 150, 16, 192, 16, 8, 224, 16, 128, 16, 16] },
     { name: 'Minor pentatonic', w: [255, 8, 16, 192, 16, 128, 8, 224, 16, 16, 150, 16] },
     { name: 'In (Japanese)',    w: [255, 110, 16, 16, 16, 160, 8, 224, 150, 16, 16, 16] },
-    { name: 'Whole tone',       w: [255, 8, 150, 16, 192, 16, 150, 8, 180, 16, 128, 16] }
+    { name: 'Whole tone',       w: [255, 8, 150, 16, 192, 16, 150, 8, 180, 16, 128, 16] },
+    /* added 13 Nov 2026 so every AMB-1 mode has its own scale in the firmware (appended: earlier indices unchanged) */
+    { name: 'Phrygian',         w: [255, 110, 8, 192, 16, 96, 8, 224, 128, 16, 160, 16] },
+    { name: 'Mixolydian',       w: [255, 16, 128, 16, 192, 64, 8, 224, 16, 96, 160, 16] }
   ];
 
   var NOTE_SPAN = 37;      // semitones 0..36 above the base note (three octaves)

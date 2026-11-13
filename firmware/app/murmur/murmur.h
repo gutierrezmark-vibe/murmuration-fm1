@@ -18,7 +18,7 @@
 #define MURMUR_MAX_CORE    8
 #define MURMUR_MAX_SLOTS   16
 #define MURMUR_MAX_EVENTS  32
-#define MURMUR_SCALE_COUNT 8
+#define MURMUR_SCALE_COUNT 10
 #define MURMUR_NOTE_SPAN   37      /* semitones 0..36 above the base note */
 #define MURMUR_BASE_NOTE   36      /* MIDI C2; the real base is BASE_NOTE + root */
 #define MURMUR_POS_ONE     (1 << 24)

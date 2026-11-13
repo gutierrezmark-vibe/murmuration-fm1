@@ -35,8 +35,8 @@ BEGIN {
   for (s = 20; s <= 160; s++) print (s - 20) * 5000, 7, s
   for (s = 160; s >= 20; s--) print 705000 + (160 - s) * 5000, 7, s
   print 1500000, 7, 10; print 1520000, 7, 200; print 1560000, 7, 96
-  # Scale 0..7 (plus 8), Root 0..11, Steps 8/12/16 (plus 10)
-  k = 0; for (t = 60000; t < 1800000; t += 60000) { print t, 8, k; k = (k + 1) % 9 }
+  # Scale 0..9 (plus 10, a clamp), Root 0..11, Steps 8/12/16 (plus 10)
+  k = 0; for (t = 60000; t < 1800000; t += 60000) { print t, 8, k; k = (k + 1) % 11 }
   r = 0; for (t = 37000; t < 1800000; t += 37000) { print t, 9, r; r = (r + 1) % 12 }
   split("8 12 16 10", st, " "); i = 0; for (t = 90000; t < 1800000; t += 90000) { print t, 10, st[i % 4 + 1]; i++ }
   # Scatter! presses (two at once at 451000)

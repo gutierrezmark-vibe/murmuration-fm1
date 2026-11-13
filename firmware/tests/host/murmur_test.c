@@ -185,7 +185,7 @@ static int cmd_self(void)
     murmur_set_param(&e, MP_STEPS, 12);   ok = ok && e.p[MP_STEPS] == 12;
     murmur_set_param(&e, MP_SETTLE, -3);  ok = ok && e.p[MP_SETTLE] == 0;
     murmur_set_param(&e, MP_SETTLE, 99999); ok = ok && e.p[MP_SETTLE] == 32767;
-    murmur_set_param(&e, MP_SCALE, 12);   ok = ok && e.p[MP_SCALE] == 7;
+    murmur_set_param(&e, MP_SCALE, 12);   ok = ok && e.p[MP_SCALE] == MURMUR_SCALE_COUNT - 1;
     murmur_set_param(&e, MP_ROOT, -1);    ok = ok && e.p[MP_ROOT] == 0;
     check(ok, "parameter clamps match the JS");
 

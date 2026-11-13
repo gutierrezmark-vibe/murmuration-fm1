@@ -26,6 +26,12 @@ run() {
 }
 run amb sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -DEN_HOST -Iapp/dsp -Iapp/murmur -Ibase/include \
     -o $OUT/amb_test tests/host/amb_test.c app/dsp/amb.c app/murmur/murmur.c -lm && $OUT/amb_test"
+# Murmuration's flock (app/murmur): the C engine note for note against its JS twin (research/generative-lab)
+if command -v node >/dev/null 2>&1; then
+    run murmur-vs-js sh tests/host/murmur_compare.sh
+else
+    echo "  skip murmur-vs-js (no node)"
+fi
 if [ -f $B/murmur.fwsc ]; then
     run ota-entry sh -c "$CC -w -o $OUT/ota_test base/tests/ota_test.c && $OUT/ota_test $B/murmur.fwsc"
     run update-loader sh -c "head -c 100000 $B/murmur.bin > $OUT/old_app.bin && \

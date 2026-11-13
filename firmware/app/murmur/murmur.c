@@ -62,7 +62,8 @@ static int32_t rng_bipolar(murmur_rng_t *r, int32_t amp)                        
 
 /* ---- scales ---- */
 const char *const murmur_scale_names[MURMUR_SCALE_COUNT] = {
-    "Major", "Natural minor", "Dorian", "Lydian", "Major pentatonic", "Minor pentatonic", "In (Japanese)", "Whole tone"
+    "Major", "Natural minor", "Dorian", "Lydian", "Major pentatonic", "Minor pentatonic", "In (Japanese)", "Whole tone",
+    "Phrygian", "Mixolydian"                          /* appended 13 Nov 2026 for AMB-1's modes */
 };
 const uint8_t murmur_scale_weights[MURMUR_SCALE_COUNT][12] = {
     { 255, 16, 128, 16, 192, 64, 8, 224, 16, 96, 32, 160 },
@@ -72,7 +73,9 @@ const uint8_t murmur_scale_weights[MURMUR_SCALE_COUNT][12] = {
     { 255, 8, 150, 16, 192, 16, 8, 224, 16, 128, 16, 16 },
     { 255, 8, 16, 192, 16, 128, 8, 224, 16, 16, 150, 16 },
     { 255, 110, 16, 16, 16, 160, 8, 224, 150, 16, 16, 16 },
-    { 255, 8, 150, 16, 192, 16, 150, 8, 180, 16, 128, 16 }
+    { 255, 8, 150, 16, 192, 16, 150, 8, 180, 16, 128, 16 },
+    { 255, 110, 8, 192, 16, 96, 8, 224, 128, 16, 160, 16 },
+    { 255, 16, 128, 16, 192, 64, 8, 224, 16, 96, 160, 16 }
 };
 const char *const murmur_state_names[MST_COUNT] = { "WANDER", "FLOCK", "MOTIF", "SCATTER" };
 
