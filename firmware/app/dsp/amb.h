@@ -55,6 +55,8 @@ enum {
     P_PADTONE,                                        /* the pad's colour, set by the piece: Rhodes, Voices */
     P_BASSOCT, P_GLIDE, P_FIFTH,                      /* bass: its octave, its glide, how often it leans on the fifth */
     P_SWING, P_HATS,                                  /* pulse: swing, the hats' colour */
+    /* Murmuration: the flock (app/murmur/murmur.c) plays the bells */
+    P_SETTLE, P_SLIP, P_GROW, P_WIND, P_BIRDS, P_ALT, P_HARMONY,
     P_NPARAMS
 };
 typedef struct {
@@ -74,6 +76,7 @@ void en_freeze(int on);
 void en_seed(uint32_t s);                      /* stir some entropy into the generators */
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
+void en_scatter(void);                         /* Murmuration: a gust scatters the flock */
 /* MIDI clock in (as FoMni): ticks drive the 1/16 grid (6 a step) while they keep coming */
 enum { EN_CLK_TICK, EN_CLK_START, EN_CLK_CONTINUE, EN_CLK_STOP };
 void en_clock(int msg);
@@ -102,6 +105,18 @@ extern volatile float en_arc;                  /* the arc, -1 sparse .. +1 full 
 extern volatile uint8_t en_pulse_rest;         /* the pulse is sitting a few bars out */
 extern volatile uint8_t en_pad_note[EN_NPAD];  /* the note each voice sings now (MIDI) */
 extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
+
+/* Murmuration: the flock, for the screen (UI). x: time, 0..255 across a bar; y: pitch, 0 low .. 255 high */
+#define EN_NBIRD 12
+enum { EN_BIRD_NONE, EN_BIRD_CORE, EN_BIRD_YOUNG };
+extern volatile uint8_t en_bird_kind[EN_NBIRD];  /* EN_BIRD_*; | 0x80 when the bird has a home in the motif */
+extern volatile uint8_t en_bird_x[EN_NBIRD], en_bird_y[EN_NBIRD];
+extern volatile uint8_t en_bird_glow[EN_NBIRD];  /* 0..255: it just sang */
+extern volatile uint8_t en_flock_state;          /* 0 Wander, 1 Flock, 2 Motif, 3 Scatter */
+extern volatile uint8_t en_flock_focus;          /* 0..100 */
+extern volatile uint8_t en_flock_phase;          /* the dawn line, 0..255 across a bar */
+extern volatile uint32_t en_flock_notes;         /* notes sung since start (for tests) */
+extern const char *const EN_FLOCK_STATE[4];
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */

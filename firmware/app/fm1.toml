@@ -8,8 +8,8 @@ ble = false                    # never uses the radio
 usb_audio_in = true            # the music recordable over USB
 usb_audio_out = false
 words = "words.tsv"
-include = ["dsp"]
-o2 = ["dsp/amb.c"]             # the engine, at -O2
+include = ["dsp", "murmur"]
+o2 = ["dsp/amb.c", "murmur/murmur.c"]   # the engine and the flock, at -O2
 # the site
 tagline = "A flock of notes that remembers its song"
 repo = "https://github.com/gutierrezmark-vibe/murmuration-fm1"

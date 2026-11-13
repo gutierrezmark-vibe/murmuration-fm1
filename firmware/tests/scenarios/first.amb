@@ -9,7 +9,7 @@ expect pad_level >40
 wait 30000
 shot garden30.png
 expect sixteenths >40
-expect loopnotes >0
+expect flocknotes >0
 wavstop
 expect peak_db_max -0.5
 expect peak_db_min -30

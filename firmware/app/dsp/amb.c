@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal */
-/* The instrument (amb.h). One compilation unit, -O2. */
+/* The instrument (amb.h). One compilation unit, -O2.
+ * Murmuration (2026, Mark Gutierrez): the bells are played by the flock (app/murmur/murmur.c) instead of
+ * AMB-1's tape loops; the pad, bass, pulse, echo and plate are AMB-1's. */
 #include "amb.h"
 #include "fastmath.h"
+#include "murmur.h"
 
 #if defined EN_HOST || defined PLAT_HOST
 #define EN_POOL
@@ -31,6 +34,8 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 1, 0},
     {"Bass oct", -1, 1, 0},   {"Glide", 0, 100, 20},    {"Fifth", 0, 100, 35},
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
+    {"Settle", 0, 100, 70},   {"Slip", 0, 100, 30},     {"Grow", 0, 100, 40},     {"Wind", 0, 100, 50},
+    {"Birds", 1, 8, 5},       {"Altitude", 0, 100, 55}, {"Harmony", 0, 100, 80},
 };
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
@@ -58,7 +63,7 @@ void en_piece(int i, int16_t *par, uint16_t *pool)
     int p;
     i = (unsigned)i < EN_NPIECES ? i : 0;
     for (p = 0; p < P_NPARAMS; p++)
-        par[p] = PIECES[i].v[p];
+        par[p] = p >= P_SETTLE ? PARAMS[p].def : PIECES[i].v[p];
     *pool = EN_MODE_POOL[PIECES[i].v[P_MODE]];
 }
 
@@ -274,7 +279,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_SCATTER };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -296,6 +301,7 @@ void en_seed(uint32_t s) { post(C_SEED, 0, (int)(s & 0xFFFFu)); }
 void en_panic(void) { post(C_PANIC, 0, 0); }
 void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
+void en_scatter(void) { post(C_SCATTER, 0, 0); }
 
 /* -------------------------------------------------------------- state --- */
 volatile uint8_t en_playing, en_frozen, en_ext;
@@ -529,7 +535,7 @@ static struct {
 static float bass_vol, glide_k = 1.0f / (0.25f * EN_SR);      /* glide_k: 1 / the glide's time in samples */
 
 /* ----------------------------------------------------------------- bells --- */
-#define NBELL 6
+#define NBELL 8                                 /* Murmuration: up to 8 birds ring at once */
 typedef struct {
     float cph, mph, cinc, minc, amp, adec, idx, idec, att, gl, gr;
     int32_t wait;
@@ -773,7 +779,7 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     midi(0x91, (uint32_t)n, (uint32_t)(vel * 110.0f));
 }
 
-static void bell_ring(int l, int slot)
+__attribute__((unused)) static void bell_ring(int l, int slot)   /* AMB-1's loops (Murmuration: the flock rings) */
 {
     int n = bell_note(l, loop_note[l][slot]);
     float vel = (float)loop_vel[l][slot] * 0.01f;
@@ -781,6 +787,124 @@ static void bell_ring(int l, int slot)
     bell_voice(l, n, vel, wait);
     if (n + 12 <= 103 && frand() < 0.08f + 0.12f * fm_maxf(arcm, 0.0f))
         bell_voice(l, n + 12, vel * 0.4f, wait + 300 + irand(2000));   /* now and then, its octave */
+}
+
+/* ------------------------------------------------------------ the flock --- */
+/* Murmuration: murmur.c's flock, ticked at 1 kHz from the render (its own clock: the tempo), rings the bells,
+ * each bird with the colour and place of one of AMB-1's four loop bells. Its notes keep to the scale nearest
+ * the pool (AMB-1's modes as Murmur's scales). */
+static murmur_t flock;
+static uint32_t flock_acc;                       /* time since the last tick, in 1/1000 samples */
+static uint8_t bird_glow[EN_NBIRD];
+volatile uint8_t en_bird_kind[EN_NBIRD], en_bird_x[EN_NBIRD], en_bird_y[EN_NBIRD], en_bird_glow[EN_NBIRD];
+volatile uint8_t en_flock_state, en_flock_focus, en_flock_phase;
+volatile uint32_t en_flock_notes;
+const char *const EN_FLOCK_STATE[4] = {"Wander", "Flock", "Motif", "Scatter"};
+
+static int32_t q15(int v) { return (int32_t)v * 32767 / 100; }   /* 0..100 -> Murmur's Q15 */
+
+static void flock_param(int p)
+{
+    switch (p) {
+    case P_SETTLE: murmur_set_param(&flock, MP_SETTLE, q15(par[p])); break;
+    case P_SLIP: murmur_set_param(&flock, MP_SLIP, q15(par[p])); break;
+    case P_GROW: murmur_set_param(&flock, MP_GROW, q15(par[p])); break;
+    case P_WIND: murmur_set_param(&flock, MP_WIND, q15(par[p])); break;
+    case P_ALT: murmur_set_param(&flock, MP_ALTITUDE, q15(par[p])); break;
+    case P_HARMONY: murmur_set_param(&flock, MP_HARMONY, q15(par[p])); break;
+    case P_BIRDS: murmur_set_param(&flock, MP_BIRDS, par[p]); break;
+    case P_TEMPO: murmur_set_param(&flock, MP_SPIN, par[p]); break;
+    case P_ROOT: murmur_set_param(&flock, MP_ROOT, par[p]); break;
+    default: break;
+    }
+}
+
+/* AMB-1's modes as Murmur's scales: 0 Major, 1 Natural minor, 2 Dorian, 3 Lydian, 4 Major pentatonic,
+ * 5 Minor pentatonic, 6 In, 7 Whole tone, 8 Phrygian, 9 Mixolydian (murmur.c) */
+static const uint8_t MODE_SCALE[EN_NMODES] = {0, 2, 8, 3, 9, 1, 4, 5};
+
+static int bits12(uint32_t v)
+{
+    int n = 0;
+    for (; v; v >>= 1)
+        n += (int)(v & 1u);
+    return n;
+}
+
+static void flock_scale(void)                    /* the pool's mode; a pool of the player's own: the nearest */
+{
+    int m, best = 0, bs = -99;
+    for (m = 0; m < EN_NMODES; m++) {
+        uint32_t mp = EN_MODE_POOL[m];
+        int sc = mp == pool ? 99 : bits12(mp & pool) - bits12(mp & ~pool) - bits12(pool & ~mp);
+        if (sc > bs) {
+            bs = sc;
+            best = m;
+        }
+    }
+    murmur_set_param(&flock, MP_SCALE, MODE_SCALE[best] < MURMUR_SCALE_COUNT ? MODE_SCALE[best] : 0);
+}
+
+static void flock_reset(uint32_t seed)           /* a new flock (a new piece), with the settings now */
+{
+    static const uint8_t FP[] = {P_SETTLE, P_SLIP, P_GROW, P_WIND, P_BIRDS, P_ALT, P_HARMONY, P_TEMPO, P_ROOT};
+    unsigned i;
+    murmur_init(&flock, seed);
+    for (i = 0; i < sizeof FP; i++)
+        flock_param(FP[i]);
+    flock_scale();
+    flock_acc = 0;
+}
+
+static void flock_note(const murmur_ev_t *ev, int32_t at)
+{
+    int n = (int)ev->note + 12 + 12 * par[P_BOCT], l = ev->bird % EN_NLOOP;
+    float vel = (float)ev->vel * (1.0f / 127.0f);
+    if (ev->kind == MEV_CHIRP) {                 /* a bird brushing the sky's edge: a high, soft ping */
+        n += 12;
+        vel *= 0.5f;
+    }
+    while (n > 103)
+        n -= 12;
+    while (n < 36)
+        n += 12;
+    bell_voice(l, n, vel, at);
+    if (ev->bird < EN_NBIRD)
+        bird_glow[ev->bird] = 255;
+    en_flock_notes++;
+}
+
+static void flock_run(uint32_t k)                /* before a chunk of k samples: its ticks, its notes */
+{
+    murmur_ev_t ev;
+    int i;
+    if (en_playing) {
+        flock_acc += k * 1000u;
+        while (flock_acc >= 44100u) {
+            int32_t at;
+            flock_acc -= 44100u;
+            murmur_tick(&flock);
+            at = (int32_t)k - (int32_t)(flock_acc / 1000u);   /* where in the chunk the tick fell */
+            if (at < 0)
+                at = 0;
+            while (murmur_pop(&flock, &ev))
+                flock_note(&ev, at);
+        }
+    }
+    for (i = 0; i < EN_NBIRD; i++) {             /* the screen's copy */
+        const murmur_bird_t *b = &flock.birds[i];
+        uint8_t kd = !b->alive ? EN_BIRD_NONE : b->core ? EN_BIRD_CORE : EN_BIRD_YOUNG;
+        if (b->alive && b->home >= 0 && flock.mem[b->home].on)
+            kd |= 0x80u;
+        en_bird_kind[i] = kd;
+        en_bird_x[i] = (uint8_t)((uint32_t)b->th >> 16);
+        en_bird_y[i] = (uint8_t)((uint32_t)b->y >> 16);
+        en_bird_glow[i] = bird_glow[i];
+        bird_glow[i] = bird_glow[i] > 6u ? (uint8_t)(bird_glow[i] - 6u) : 0u;
+    }
+    en_flock_state = (uint8_t)flock.state;
+    en_flock_focus = (uint8_t)(flock.focus * 100 / 32767);
+    en_flock_phase = (uint8_t)((uint32_t)flock.phase >> 16);
 }
 
 /* ---------------------------------------------------------------- pulse --- */
@@ -904,8 +1028,7 @@ static void tick(void)
     if ((sixteenth & 3u) == 0u) {               /* the loops step in quarter notes */
         for (l = 0; l < EN_NLOOP; l++) {
             int s = loop_pos[l];
-            if (loop_note[l][s] >= 0 && !loop_rest[l])
-                bell_ring(l, s);
+            (void)s;                             /* Murmuration: the flock rings the bells, not the loops */
             en_loop_pos[l] = (uint8_t)s;
             if (++loop_pos[l] >= EN_LOOP_LEN[l]) {
                 loop_pos[l] = 0;
@@ -1199,23 +1322,18 @@ static void apply(int p, int v)
     case P_BTONE: btone = (float)v * 0.01f; break;
     case P_PADTONE: pad_handoff(); break;        /* the voices cross over as they did for a new key */
     case P_MOTION: motion = (float)v * 0.01f; break;
-    case P_BOCT:                                 /* let it be heard now: a bell from the first loop */
-        if (en_playing && nsteps) {
-            int l, k;
-            for (l = 0; l < EN_NLOOP; l++)
-                for (k = 0; k < EN_LOOP_LEN[l]; k++)
-                    if (loop_note[l][k] >= 0) {
-                        bell_ring(l, k);
-                        return;
-                    }
-        }
+    case P_BOCT: break;                          /* (the flock's next notes take it) */
+    case P_SETTLE: case P_SLIP: case P_GROW: case P_WIND: case P_BIRDS: case P_ALT: case P_HARMONY:
+        flock_param(p);
         break;
     case P_TUNE: tunefac = fm_exp2f((float)v * (1.0f / 1200.0f)); break;
     case P_TEMPO:
+        flock_param(p);
         tempo_set();
         echo_time();
         break;
     case P_ROOT:
+        flock_param(p);
         if (nsteps) {
             pad_retarget();
             pad_handoff();
@@ -1233,6 +1351,7 @@ static void apply(int p, int v)
 static void pool_set(uint32_t p)
 {
     pool = (p | 1u) & 0xFFFu;
+    flock_scale();
     scale_set();
     if (deg >= nsteps)
         deg = 0;
@@ -1258,6 +1377,7 @@ static void regrow(void)                        /* a new piece: fresh loops, hom
     drums_pattern();
     drift_reset();
     change_pending = 0;
+    flock_reset(rnd());
 }
 
 static void notes_off(void)
@@ -1326,6 +1446,7 @@ void en_init(void)
     drums_pattern();
     drift_reset();
     pl_decay = pl_decay_t;
+    flock_reset(rng);
 }
 
 /* ------------------------------------------------------------ transport --- */
@@ -1426,6 +1547,7 @@ static void drain(void)
             break;
         case C_PANIC: quiet(); break;
         case C_REGROW: regrow(); break;
+        case C_SCATTER: murmur_scatter_now(&flock); break;
         }
     }
 }
@@ -1776,6 +1898,7 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         if (timed)
             pulse_left -= (float)k;
         control(k);
+        flock_run(k);
         render_chunk(out, k, gain);
         drums_wait_step((int32_t)k);
         out += 2 * k;

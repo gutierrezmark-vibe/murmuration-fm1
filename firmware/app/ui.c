@@ -15,26 +15,30 @@
 #include "fastmath.h"
 
 /* the pages, one a layer (a button each); SELECT steps through them in this order */
-enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, NVIEWS };
-static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup"};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO};
+/* Murmuration: the Garden's knobs steer the flock; Bells is the Birds page; Tide (SELECT only) keeps AMB-1's
+ * Evolve, Motion, Drift and the bells' tone */
+enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_TIDE, V_SPACE, V_SETUP, NVIEWS };
+static const char *const VIEW_NAME[NVIEWS] = {"Sky", "Pad", "Birds", "Bass", "Pulse", "Tide", "Space", "Setup"};
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, NB, B_FX, B_GLO};   /* NB: no button */
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
-    {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
+    {P_SETTLE, P_SLIP, P_GROW, P_WIND},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
-    {P_BELLS, P_DENSITY, P_BTONE, P_BOCT},
+    {P_BELLS, P_BIRDS, P_ALT, P_HARMONY},
     {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
     {P_PULSE, P_HITS, P_SWING, P_HATS},
+    {P_EVOLVE, P_MOTION, P_DRIFT, P_BTONE},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
-    {"Tempo", "Evolve", "Motion", "Drift"},
+    {"Settle", "Slip", "Grow", "Wind"},
     {"Level", "Swell", "Bright", "Colour"},
-    {"Level", "Density", "Tone", "Octave"},
+    {"Level", "Birds", "Altitude", "Harmony"},
     {"Level", "Octave", "Glide", "Fifth"},
     {"Level", "Hits", "Swing", "Hats"},
+    {"Evolve", "Motion", "Drift", "Bell tone"},
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
 };
@@ -366,6 +370,7 @@ static void midi_in(void)
  * its press, and SEL has no job here: neither has a card. */
 #define HELP_HOLD 900u
 #define RESET_HOLD 1500u
+#define SCATTER_HOLD 450u                      /* FX held this long: Scatter (before its help card) */
 static void help_tick(uint32_t btn, uint32_t keys)
 {
     uint32_t now = plat_ms();
@@ -419,10 +424,7 @@ static void input(void)
         if (btn >> B_HOME & 1u) {
             turn(EN_SELECT, P_TEMPO, e);
             ui.btn_used |= 1u << B_HOME;
-            if (ui.view == V_GARDEN) {           /* Tempo is the Garden's first knob */
-                ui.touched = 0;
-                ui.touch_until = plat_ms() + 1200u;
-            } else {
+            {
                 char t[8];
                 itoa_u((uint32_t)proj.par[P_TEMPO], t);
                 say("TEMPO", t);
@@ -441,6 +443,11 @@ static void input(void)
     if ((e = plat_enc(EN_PRESET)) != 0) {
         set_piece(proj.piece + (e > 0 ? 1 : -1));
         ui.turn_t = plat_ms();
+    }
+    if ((btn >> B_FX & 1u) && !(ui.btn_used >> B_FX & 1u) && plat_ms() - ui.down_t[B_FX] > SCATTER_HOLD) {
+        ui.btn_used |= 1u << B_FX;             /* held: a gust scatters the flock (its release opens no page) */
+        en_scatter();
+        say("SCATTER", 0);
     }
     if ((btn >> B_SAVE & 1u) && !ui.reset_done && plat_ms() - ui.down_t[B_SAVE] > RESET_HOLD) {
         ui.reset_done = 1;                     /* held: the piece back to its recipe (not saved) */
@@ -753,7 +760,7 @@ static const char *chord_now(char *nm)          /* the chord's name, as the gard
     return en_chord_name(pcs, EN_NPAD + 1, nm);
 }
 
-static void draw_ring(void)
+__attribute__((unused)) static void draw_ring(void)   /* AMB-1's loops (Murmuration draws the sky) */
 {
     uint32_t abs_pool = pool_abs(), chord = 0;
     int i, l;
@@ -795,6 +802,73 @@ static void draw_ring(void)
             text_c(CX, CY - 8, &FONT_B, nm, en_frozen ? K_FROST : K_TEXT);
         else
             text_c(CX, CY - 6, &FONT_XS, nm, en_frozen ? K_FROST : K_TEXT);
+    }
+}
+
+/* Murmuration: the sky, in the garden's place. Time runs left to right (one bar across), the dawn line sweeps it;
+ * height is pitch. A bird that has a home in the motif is joined to the next by a faint line: the constellation. */
+#define SKY_X 56
+#define SKY_Y 20
+#define SKY_W 136
+#define SKY_H 116
+#define K_SKY RGB(20, 28, 56)
+#define K_SKY_LINE RGB(90, 104, 150)
+#define K_DAWN RGB(250, 196, 120)
+#define K_STAR RGB(246, 240, 214)
+#define K_YOUNG RGB(150, 204, 232)
+static const uint16_t STATE_COL[4] = {RGB(120, 150, 210), RGB(150, 210, 190), RGB(250, 214, 130), RGB(236, 120, 110)};
+
+static void sky_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    int32_t dx = x1 - x0, dy = y1 - y0, n = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy), i;
+    for (i = 0; i <= n; i++)
+        px_blend(n ? x0 + dx * i / n : x0, n ? y0 + dy * i / n : y0, c, 7u);
+}
+
+static void sky_xy(int i, int32_t *x, int32_t *y)
+{
+    *x = SKY_X + 4 + (int32_t)en_bird_x[i] * (SKY_W - 8) / 255;
+    *y = SKY_Y + SKY_H - 5 - (int32_t)en_bird_y[i] * (SKY_H - 10) / 255;
+}
+
+static void draw_sky(void)
+{
+    int i, st = en_flock_state & 3u, order[EN_NBIRD], n = 0, a, b;
+    int32_t x, y;
+    cv_round(SKY_X, SKY_Y, SKY_W, SKY_H, 6, K_SKY);
+    {   /* the dawn line */
+        int32_t dx = SKY_X + 4 + (int32_t)en_flock_phase * (SKY_W - 8) / 255;
+        if (en_playing)
+            cv_rect(dx, SKY_Y + 3, 1, SKY_H - 6, mix(K_SKY, K_DAWN, 9));
+    }
+    for (i = 0; i < EN_NBIRD; i++)               /* homed birds, left to right: the constellation */
+        if ((en_bird_kind[i] & 0x7Fu) != EN_BIRD_NONE && (en_bird_kind[i] & 0x80u)) {
+            for (a = n; a > 0 && en_bird_x[order[a - 1]] > en_bird_x[i]; a--)
+                order[a] = order[a - 1];
+            order[a] = i;
+            n++;
+        }
+    if (st == 2 || st == 1)
+        for (a = 0; a + 1 < n; a++) {
+            int32_t x2, y2;
+            sky_xy(order[a], &x, &y);
+            sky_xy(order[a + 1], &x2, &y2);
+            sky_line(x, y, x2, y2, st == 2 ? K_DAWN : K_SKY_LINE);
+        }
+    for (i = 0; i < EN_NBIRD; i++) {
+        int kd = en_bird_kind[i] & 0x7F, g = en_bird_glow[i] >> 4;
+        if (kd == EN_BIRD_NONE)
+            continue;
+        sky_xy(i, &x, &y);
+        b = kd == EN_BIRD_CORE ? 2 : 1;
+        if (g)
+            cv_disc(x, y, b + 1 + g / 6, mix(K_SKY, STATE_COL[st], g / 2 + 4));
+        cv_disc(x, y, b, kd == EN_BIRD_CORE ? mix(K_STAR, STATE_COL[st], 16 - g) : K_YOUNG);
+    }
+    {
+        char t[12];
+        caps(t, EN_FLOCK_STATE[st], sizeof t);
+        cv_text(SKY_X + 6, SKY_Y + 4, &FONT_XS, t, STATE_COL[st]);
     }
 }
 
@@ -854,9 +928,9 @@ static int help_lines(int b, const char *l[HELP_LINES])
     int n = 0;
 #define L(t) (l[n++] = (t))
     switch (b) {
-    case B_HOME: L("THE GARDEN"); L("TEMPO, EVOLVE, MOTION, DRIFT"); L("+ SELECT: TEMPO"); break;
+    case B_HOME: L("THE SKY: THE FLOCK"); L("SETTLE, SLIP, GROW, WIND"); L("+ SELECT: TEMPO"); break;
     case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L("COLOUR"); break;
-    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L("OCTAVE"); break;
+    case B_ARP: L("THE BIRDS"); L("LEVEL, BIRDS, ALTITUDE,"); L("HARMONY"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE"); break;
@@ -913,6 +987,10 @@ static void draw_main(void)
     h = hash(h, (uint32_t)(en_drift * 40.0f) | (uint32_t)q16(en_pad_level) << 8 | (uint32_t)q16(en_bass_level) << 13);
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)proj.par[i]);
+    for (i = 0; i < EN_NBIRD; i++)               /* the flock */
+        h = hash(h, en_bird_kind[i] | (uint32_t)en_bird_x[i] << 8 | (uint32_t)en_bird_y[i] << 16 |
+                        (uint32_t)(en_bird_glow[i] >> 4) << 24);
+    h = hash(h, en_flock_state | (uint32_t)en_flock_phase << 8);
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
@@ -925,7 +1003,7 @@ static void draw_main(void)
         if (f > 0)
             cv_round(232 - w, 8, f < 6 ? 6 : f, 6, 3, K_PAD);
     }
-    draw_ring();
+    draw_sky();
     draw_meters();
     draw_pulse();
     cv_blit(0, MAIN_Y);
@@ -988,7 +1066,8 @@ static void draw_knobs(void)
 static void leds(void)
 {
     uint32_t b = 0, k = 0, i, ap = pool_abs();
-    b |= 1u << VIEW_BTN[ui.view];
+    if (VIEW_BTN[ui.view] < NB)
+        b |= 1u << VIEW_BTN[ui.view];
     if (en_playing)
         b |= 1u << B_PLAY;
     if (en_frozen)
@@ -1136,7 +1215,7 @@ static void sp_page(int all)
     sp_cat(mode_name());
     if (en_ext) {
         sp_cat(", tempo EXT");
-    } else if (ui.view != V_GARDEN) {          /* (the Garden's first knob says it) */
+    } else {
         sp_cat(", tempo ");
         sp_int((uint32_t)proj.par[P_TEMPO]);
     }

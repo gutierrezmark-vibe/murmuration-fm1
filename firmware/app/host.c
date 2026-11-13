@@ -43,6 +43,15 @@ int app_expect(const char *what, int *got)
         for (l = 0; l < EN_NLOOP; l++)
             for (i = 0; i < EN_LOOP_MAX; i++)
                 g += en_loop_note[l][i] >= 0;
+    } else if (!strcmp(what, "flocknotes"))     /* Murmuration: notes the flock has sung */
+        g = (int)en_flock_notes;
+    else if (!strcmp(what, "flockstate"))         /* 0 Wander, 1 Flock, 2 Motif, 3 Scatter */
+        g = en_flock_state;
+    else if (!strcmp(what, "birds")) {            /* birds in the sky */
+        int i;
+        g = 0;
+        for (i = 0; i < EN_NBIRD; i++)
+            g += (en_bird_kind[i] & 0x7F) != EN_BIRD_NONE;
     } else if (!strncmp(what, "par", 3))          /* parN: parameter N (amb.h P_*) */
         g = proj.par[atoi(what + 3)];
     else

@@ -24,8 +24,8 @@ run() {
         FAIL=1
     fi
 }
-run amb sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -DEN_HOST -Iapp/dsp -Ibase/include \
-    -o $OUT/amb_test tests/host/amb_test.c app/dsp/amb.c -lm && $OUT/amb_test"
+run amb sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -DEN_HOST -Iapp/dsp -Iapp/murmur -Ibase/include \
+    -o $OUT/amb_test tests/host/amb_test.c app/dsp/amb.c app/murmur/murmur.c -lm && $OUT/amb_test"
 if [ -f $B/murmur.fwsc ]; then
     run ota-entry sh -c "$CC -w -o $OUT/ota_test base/tests/ota_test.c && $OUT/ota_test $B/murmur.fwsc"
     run update-loader sh -c "head -c 100000 $B/murmur.bin > $OUT/old_app.bin && \
