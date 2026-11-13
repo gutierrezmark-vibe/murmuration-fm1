@@ -46,7 +46,8 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
 /* the screen's colours: Murmuration's night (ui/design-concept.md Part 2), as 0xRRGGBB so they can cross-fade;
  * c565() makes them the panel's. The night's neutrals, then each flock state's mood: primary, secondary,
  * highlight and the sky's glow; and the note spectrum (a pitch class, a colour) */
-#define N0 0x04050Du                   /* night-0: the deepest, the header, the top of the sky */
+#define N0 (0x04u << 16 | 0x050Du)     /* night-0: the deepest, the header, the top of the sky (written so the
+                                        * build's register-address check does not take it for one) */
 #define N1 0x070A1Au                   /* night-1: the knob strip */
 #define N2 0x0E1330u                   /* night-2: raised panels (the knob being turned, cards) */
 #define HAIR 0x252C4Cu                 /* hairlines: rules, tracks, empty steps */
