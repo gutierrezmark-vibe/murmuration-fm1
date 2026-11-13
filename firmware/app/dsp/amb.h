@@ -57,6 +57,7 @@ enum {
     P_SWING, P_HATS,                                  /* pulse: swing, the hats' colour */
     /* Murmuration: the flock (app/murmur/murmur.c) plays the bells */
     P_SETTLE, P_SLIP, P_GROW, P_WIND, P_BIRDS, P_ALT, P_HARMONY,
+    P_SEED,                                           /* the flock's seed: each preset its own (a new flock when it changes) */
     P_NPARAMS
 };
 typedef struct {
@@ -116,6 +117,7 @@ extern volatile uint8_t en_flock_state;          /* 0 Wander, 1 Flock, 2 Motif, 
 extern volatile uint8_t en_flock_focus;          /* 0..100 */
 extern volatile uint8_t en_flock_phase;          /* the dawn line, 0..255 across a bar */
 extern volatile uint32_t en_flock_notes;         /* notes sung since start (for tests) */
+extern volatile uint32_t en_flock_seed;          /* the seed the flock grew from: the preset's (for tests) */
 extern const char *const EN_FLOCK_STATE[4];
 
 /* the pure parts, for the tests and the screen */
@@ -127,7 +129,8 @@ int en_chord_tones(uint32_t pool, int root, int deg, int *pcs);
 void en_voice_lead(const int *from, const int *pcs, int ntones, int *to, int lo, int hi);
 const char *en_chord_name(const int *pcs, int n, char *buf);   /* "Em7", "Dsus4", "C" ... */
 
-/* the pieces: recipes for every parameter (Tune and MIDI out included, but they are the player's) */
+/* the pieces (Murmuration's presets: Starling, Heron, Fireflies ..., plan/presets.md): recipes for every parameter
+ * (Tune and MIDI out included, but they are the player's) */
 #define EN_NPIECES 8
 const char *en_piece_name(int i);
 void en_piece(int i, int16_t *par, uint16_t *pool);

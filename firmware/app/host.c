@@ -4,8 +4,8 @@
  * "expect", its command, a reboot and the screen reader's dump.
  *
  * AMB-1's checks: playing frozen view piece pool dirty sixteenths ext pad_level bass_level chordroot chordN loopnotes
- * parN battery (fm1-base's own: store_writes clocks_out midi_out peak_db_max peak_db_min). Its commands: storev3 N
- * (the project as AMB-1 0.9 before the layer pages wrote it, format 3, the playing piece's Pad at N); battery N (the
+ * parN battery leds (fm1-base's own: store_writes clocks_out midi_out peak_db_max peak_db_min). Its commands: storev5 T
+ * (a project as Murmuration's format 5 wrote it, before the presets: AMB-1's pieces, Tune at T, lights Keys); battery N (the
  * battery read as N, plat.h's plat_battery: -1..4; "battery off" the simulator's own, full). */
 
 int app_expect(const char *what, int *got)
@@ -23,6 +23,8 @@ int app_expect(const char *what, int *got)
         g = proj.pool;
     else if (!strcmp(what, "battery"))
         g = batt();
+    else if (!strcmp(what, "leds"))               /* the Lights setting: 0 off, 1 on, 2 keys */
+        g = proj.leds;
     else if (!strcmp(what, "dirty"))
         g = ui.dirty;
     else if (!strcmp(what, "sixteenths"))
@@ -45,6 +47,8 @@ int app_expect(const char *what, int *got)
                 g += en_loop_note[l][i] >= 0;
     } else if (!strcmp(what, "flocknotes"))     /* Murmuration: notes the flock has sung */
         g = (int)en_flock_notes;
+    else if (!strcmp(what, "flockseed"))          /* the seed the flock grew from (the preset's) */
+        g = (int)en_flock_seed;
     else if (!strcmp(what, "flockstate"))         /* 0 Wander, 1 Flock, 2 Motif, 3 Scatter */
         g = en_flock_state;
     else if (!strcmp(what, "birds")) {            /* birds in the sky */
@@ -67,25 +71,29 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         batt_host = (int8_t)(strcmp(a, "off") ? atoi(a) : -2);
         return 1;
     }
-    if (!strcmp(cmd, "storev3")) {
-        static project_v3_t o;
+    if (!strcmp(cmd, "storev5")) {               /* storev5 T: a format-5 project (AMB-1's pieces), Tune T, lights Keys */
+        static uint8_t o[sizeof(project_t)];
+        const uint32_t n = P_SEED, fmt = 5u, magic = PROJ_MAGIC;
+        uint32_t at;
         int i, k;
-        memset(&o, 0, sizeof o);
-        o.magic = PROJ_MAGIC;
-        o.format = 3u;
-        for (k = 0; k < V3_NPARAMS; k++)
-            o.par[k] = proj.par[k];
-        o.par[P_PAD] = (int16_t)atoi(a);
-        o.pool = proj.pool;
-        o.leds = proj.leds;
-        o.piece = proj.piece;
-        for (i = 0; i < NPIECES; i++) {
-            for (k = 0; k < V3_NPARAMS; k++)
-                o.slot[i].par[k] = proj.slot[i].par[k];
-            o.slot[i].pool = proj.slot[i].pool;
+        int16_t v;
+        memset(o, 0, sizeof o);
+        memcpy(o, &magic, 4);
+        memcpy(o + 4, &fmt, 4);
+        for (k = 0; k < (int)n; k++) {
+            v = k == P_TUNE ? (int16_t)atoi(a) : proj.par[k];
+            memcpy(o + 8 + 2 * k, &v, 2);
         }
-        o.slot[proj.piece].par[P_PAD] = o.par[P_PAD];
-        plat_store_save(OBJ_PROJ, &o, sizeof o);
+        memcpy(o + 8 + 2 * n, &proj.pool, 2);
+        o[10 + 2 * n] = 2;
+        o[11 + 2 * n] = proj.piece;
+        for (i = 0; i < NPIECES; i++) {
+            at = 14 + 2 * n + (uint32_t)i * (2 * n + 2);
+            for (k = 0; k < (int)n; k++)
+                memcpy(o + at + 2 * k, &proj.slot[i].par[k], 2);
+            memcpy(o + at + 2 * n, &proj.slot[i].pool, 2);
+        }
+        plat_store_save(OBJ_PROJ, o, 14 + 2 * n + NPIECES * (2 * n + 2) + 16);
         return 1;
     }
     return 0;

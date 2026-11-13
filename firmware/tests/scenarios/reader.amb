@@ -3,7 +3,7 @@
 wait 200
 listen
 wait 100
-said Sky page: Settle 70, Slip 30, Grow 40, Wind 50. Piece Garden, D Dorian, tempo 72, growing
+said Sky page: Settle 55, Slip 45, Grow 60, Wind 70. Preset Starling, D Dorian, tempo 96, growing
 # (the garden follows, queued: the chord, how far to the next, the scale from the root up)
 listen
 where
@@ -11,7 +11,7 @@ said Scale D, E, F, G, A, B, C
 # a page settles before it is said
 tap ENV
 wait 300
-said Pad page: Level 60, Swell 60, Bright 40, Colour Rhodes
+said Pad page: Level 60, Swell 45, Bright 50, Colour Rhodes
 tap GLO
 wait 300
 said Setup page: Root D, Tune 0, MIDI out On, Lights On
@@ -27,22 +27,22 @@ wait 300
 # SELECT turns the pages
 turn SELECT -1
 wait 300
-said Space page: Echo 45, Echo time 1 bar, Reverb 65, Size 80
+said Space page: Echo 40, Echo time 1/2., Reverb 60, Size 75
 spin K2 -1
 wait 300
-said Echo time 1/2.
+said Echo time 1/2
 tap HOME
 wait 300
 said Sky page
 spin K4 20
 wait 300
-said Wind 70
+said Wind 90
 # HOME + SELECT: the tempo (Murmuration: said on every page)
 press HOME
 turn SELECT 2 200
 release HOME
 wait 300
-said TEMPO 7
+said TEMPO 98
 # the keys: a note out of the scale and back in; the root stays
 tapkey w1
 said REMOVED G
@@ -60,11 +60,11 @@ said MODE Phrygian
 turn ALGO -1
 said MODE Dorian
 turn PRESET 1
-said PIECE Departures, C# Ionian, tempo 60
+said PRESET Heron, F Lydian, tempo 60
 wait 300
 unsaid Level
 turn PRESET -1
-said PIECE Garden, D Dorian, tempo 74
+said PRESET Starling, D Dorian, tempo 98
 wait 300
 # the buttons' messages, said once
 tap REC
@@ -88,7 +88,7 @@ said NEXT CHORD ON THE BAR
 # a help card: its button, then its lines
 press SAVE
 wait 1000
-said SAVE button. SAVES ALL EIGHT PIECES. KEEP HOLDING: THE PIECE BACK TO ITS RECIPE
+said SAVE button. SAVES ALL EIGHT PRESETS. KEEP HOLDING: THE PRESET BACK TO ITS RECIPE
 release SAVE
 tap SAVE
 said SAVED
@@ -97,7 +97,8 @@ wait 1000
 said REC button. FREEZE: THE CHORD HOLDS AND THE REVERB RINGS ON. AGAIN: THAW
 release REC
 wait 100
-# the chord moving by itself: queued (said after what is being said)
+# the chord moving (on the bar after EDIT): queued, said after what is being said
+tap EDIT
 wait 8000
 said Chord
 # a MIDI clock arriving, and start / stop from it
@@ -109,7 +110,7 @@ midi FC 00 00
 wait 300
 said RESTING
 wait 1000
-said Tempo 74
+said Tempo 98
 # WHERE: everything again
 where
-said Sky page: Settle 70, Slip 30, Grow 40, Wind 70. Piece Garden, D Dorian, tempo 74, resting
+said Sky page: Settle 55, Slip 45, Grow 60, Wind 90. Preset Starling, D Dorian, tempo 98, resting

@@ -308,6 +308,26 @@ int main(void)
     CHECK(peak < 0.01f, "quiet after stopping (%f)", (double)peak);
     CHECK(midi_count > 50u, "MIDI out (%u)", midi_count);
 
+    /* Murmuration's presets: every value of every recipe in range (a short row would leave zeros: Birds 0, Seed 0),
+     * each its own seed, the three from plan/presets.md first */
+    {
+        int16_t rp[P_NPARAMS];
+        uint16_t rpool;
+        int k, p;
+        for (k = 0; k < EN_NPIECES; k++) {
+            en_piece(k, rp, &rpool);
+            for (p = 0; p < P_NPARAMS; p++)
+                CHECK(rp[p] >= en_param_info(p)->lo && rp[p] <= en_param_info(p)->hi, "preset %s: %s %d out of range",
+                      en_piece_name(k), en_param_info(p)->name, rp[p]);
+            CHECK(rp[P_SEED] == k + 1, "preset %s: seed %d", en_piece_name(k), rp[P_SEED]);
+        }
+        CHECK(!strcmp(en_piece_name(0), "Starling") && !strcmp(en_piece_name(1), "Heron") &&
+              !strcmp(en_piece_name(2), "Fireflies"), "the first three presets");
+        en_piece(0, rp, &rpool);
+        CHECK(rp[P_SETTLE] == 55 && rp[P_BIRDS] == 8 && rp[P_TEMPO] == 96 && rp[P_ROOT] == 2 && rpool == EN_MODE_POOL[MODE_DORIAN],
+              "Starling as plan/presets.md");
+    }
+
     printf(fails ? "amb: %d FAILED\n" : "amb: ok\n", fails);
     return fails != 0;
 }

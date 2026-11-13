@@ -76,54 +76,67 @@ static int project_valid(void)                  /* an older format: the recipes 
     return 1;
 }
 
-/* format 3 (0.9 before the layer pages): 23 settings a piece. Carried over: each piece's own, the
- * new ones from its recipe */
-#define V3_NPARAMS (P_PADTONE + 1)
-typedef struct {
-    int16_t par[V3_NPARAMS];
-    uint16_t pool;
-} slot_v3_t;
-typedef struct {
-    uint32_t magic, format;
-    int16_t par[V3_NPARAMS];
-    uint16_t pool;
-    uint8_t leds, piece, rsv0[2];
-    slot_v3_t slot[NPIECES];
-    uint8_t rsv[16];
-} project_v3_t;
-
-static void from_v3(const project_v3_t *o)
+/* An older Murmuration project: the same shape with fewer settings a piece (npar), read from its bytes. Format 5
+ * (before the presets) held AMB-1's eight pieces, so only the player's own settings come over (Tune, MIDI out, the
+ * lights) and the presets start from their recipes. A later layout with more settings would carry the presets over
+ * whole (pieces = 1), each new setting from its recipe. (Format 3, AMB-1 0.9's, was never saved as "MUR1".) */
+static const struct {
+    uint8_t format, npar, pieces;
+} OLD[] = {{5u, P_SEED, 0u}};
+#define OLD_PAR(b, n, slot, p) old16(b, (slot) < 0 ? 8u + 2u * (uint32_t)(p) : 14u + 2u * (uint32_t)(n) + \
+                                     (uint32_t)(slot) * (2u * (uint32_t)(n) + 2u) + 2u * (uint32_t)(p))
+static int16_t old16(const uint8_t *b, uint32_t o)
 {
+    int16_t v;
+    memcpy(&v, b + o, sizeof v);
+    return v;
+}
+
+static int from_old(const uint8_t *b, uint32_t got)
+{
+    uint32_t format, k, n;
     slot_t r;
     int i, p;
-    proj.magic = PROJ_MAGIC;
-    proj.format = PROJ_FORMAT;
-    proj.pool = o->pool;
-    proj.leds = o->leds;
-    proj.piece = o->piece < NPIECES ? o->piece : 0;
+    memcpy(&format, b + 4, sizeof format);
+    for (k = 0; k < sizeof OLD / sizeof OLD[0]; k++)
+        if (OLD[k].format == format)
+            break;
+    if (k == sizeof OLD / sizeof OLD[0])
+        return 0;
+    n = OLD[k].npar;
+    if (got < 14u + 2u * n + NPIECES * (2u * n + 2u))
+        return 0;
+    project_defaults();
+    proj.leds = b[10u + 2u * n];
+    if (!OLD[k].pieces) {                        /* the player's own: the rest are the presets' recipes */
+        proj.par[P_TUNE] = OLD_PAR(b, n, -1, P_TUNE);
+        proj.par[P_MIDI] = OLD_PAR(b, n, -1, P_MIDI);
+        return 1;
+    }
+    proj.piece = b[11u + 2u * n] < NPIECES ? b[11u + 2u * n] : 0;
+    proj.pool = (uint16_t)old16(b, 8u + 2u * n);
     for (i = 0; i < NPIECES; i++) {
         recipe(i, &r);
         for (p = 0; p < P_NPARAMS; p++)
-            proj.slot[i].par[p] = p < V3_NPARAMS ? o->slot[i].par[p] : r.par[p];
-        proj.slot[i].pool = o->slot[i].pool;
+            proj.slot[i].par[p] = (uint32_t)p < n ? OLD_PAR(b, n, i, p) : r.par[p];
+        proj.slot[i].pool = (uint16_t)old16(b, 14u + 2u * n + (uint32_t)i * (2u * n + 2u) + 2u * n);
     }
     recipe(proj.piece, &r);
     for (p = 0; p < P_NPARAMS; p++)
-        proj.par[p] = p < V3_NPARAMS ? o->par[p] : r.par[p];
+        proj.par[p] = (uint32_t)p < n ? OLD_PAR(b, n, -1, p) : r.par[p];
+    return 1;
 }
 
 int project_load(void)
 {
     static union {
         project_t now;
-        project_v3_t v3;
+        uint8_t raw[sizeof(project_t)];
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
     n = plat_store_load(OBJ_PROJ, &buf, sizeof buf);
-    if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == 3u)
-        from_v3(&buf.v3);
-    else
+    if (!(n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format != PROJ_FORMAT && from_old(buf.raw, (uint32_t)n)))
         proj = buf.now;
     if (n >= 8 && project_valid())
         return 0;

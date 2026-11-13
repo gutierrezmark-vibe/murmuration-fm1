@@ -4,7 +4,7 @@ wav flock.wav
 wait 200
 expect playing 1
 expect birds >0
-expect par28 70
+expect par28 55
 wait 20000
 shot sky.png
 expect flocknotes >10

@@ -1,20 +1,19 @@
-# a project saved by 0.9 before the layer pages (format 3) loads with its settings; the bass's and
-# the pulse's new ones come from each piece's recipe
+# a project saved before the presets (format 5: AMB-1's eight pieces) keeps the player's own settings (Tune,
+# MIDI out, the lights); the presets start from their recipes (Starling first)
 wait 300
 turn PRESET 4
 expect piece 4
-storev3 33
+storev5 7
 reboot
 wait 300
-expect piece 4
-expect par0 33
-expect par23 0
-expect par24 10
-expect par25 45
-expect par26 30
-expect par27 70
+expect piece 0
+expect par16 7
+expect leds 2
+expect par18 96
+expect par35 1
 tap SAVE
 reboot
 wait 300
-expect par0 33
-expect par26 30
+expect par16 7
+expect leds 2
+expect piece 0

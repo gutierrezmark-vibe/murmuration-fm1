@@ -34,3 +34,6 @@
   - Not done yet: ALGORITHM = Birds, SELECT = Harmony, PRESETS = Seed, GLO+K1 = Altitude (the agreed panel map; AMB-1's
     SELECT/ALGO/PRESETS meanings kept for now); the flock ignores keys' custom pools (nearest mode instead);
     MIDI clock in drives AMB-1's grid but not the flock; Ground/Wingbeats layers; Mood link.
+
+## Open items (flock-features)
+- 1 Presets: PRESETS = 8 presets (Starling, Heron, Fireflies + Nightjar, Skylark, Swift, Owl, Aurora; plan/presets.md), each with flock values, AMB-1 layers and its own seed (new param P_SEED: a preset change or SAVE-held reset grows the same flock). Save format 6; a format-5 save keeps only Tune, MIDI out, Lights. Messages say PRESET. Tests: pieces.amb, migrate.amb rewritten; amb_test checks every recipe.

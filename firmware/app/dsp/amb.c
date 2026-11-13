@@ -36,25 +36,38 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
     {"Settle", 0, 100, 70},   {"Slip", 0, 100, 30},     {"Grow", 0, 100, 40},     {"Wind", 0, 100, 50},
     {"Birds", 1, 8, 5},       {"Altitude", 0, 100, 55}, {"Harmony", 0, 100, 80},
+    {"Seed", 0, 99, 1},
 };
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
-/* the pieces: eight recipes for the whole garden (the FM-1's PRESETS, the web app's cards). Tune and
- * MIDI out are taken from here by neither: they belong to the player, not the piece */
-/*                     Pad Bel Bas Pul  Den Evo Dri Hit  Ech ET Rev Siz  Bri Swe Ton Mot  Tun MI Tem Rt Md Oc  PT  BO Gli Fif  Swi Hat
- * (PT: the pad's colour, 0 Rhodes, 1 Voices; BO: the bass's octave) */
+/* the pieces: Murmuration's eight presets (plan/presets.md; the FM-1's PRESETS). Each is a recipe for the whole
+ * instrument: the flock (Settle .. Harmony and its seed) and AMB-1's layers around it, for the preset's mood. Tune
+ * and MIDI out are taken from here by neither: they belong to the player, not the preset */
+/*                  Pad Bel Bas Pul  Den Evo Dri Hit  Ech ET Rev Siz  Bri Swe Ton Mot  Tun MI Tem Rt Md Oc  PT  BO Gli Fif
+ *                  Swi Hat  Set Sli Gro Win Bir Alt Har  Seed
+ * (PT: the pad's colour, 0 Rhodes, 1 Voices; BO: the bass's octave; Md: AMB-1's mode = the pool, and so the flock's
+ * scale: 1 Dorian, 3 Lydian, 7 Pent min ...; Bel: the birds' level) */
 static const struct {
     const char *name;
     int8_t v[P_NPARAMS];
 } PIECES[EN_NPIECES] = {
-    {"Garden",       {60, 65, 45, 40, 40, 35, 25, 35, 45, 3, 65, 80, 40, 60, 50, 50, 0, 1, 72, 2, 1, 0, 0, 0, 20, 35, 0, 50}},
-    {"Departures",   {35, 75, 0, 0, 35, 30, 40, 0, 30, 3, 70, 85, 20, 55, 5, 40, 0, 1, 60, 1, 0, -1, 0, 0, 30, 25, 0, 40}},
-    {"Voices",       {85, 0, 25, 0, 30, 30, 50, 0, 20, 5, 80, 90, 67, 70, 30, 55, 0, 1, 56, 5, 5, 0, 1, -1, 45, 30, 0, 40}},
-    {"Afternoon",    {50, 65, 35, 25, 55, 45, 20, 30, 50, 2, 60, 75, 60, 50, 60, 55, 0, 1, 84, 7, 3, 0, 0, 0, 15, 40, 15, 65}},
-    {"Night Bus",    {45, 55, 55, 60, 45, 50, 15, 55, 55, 1, 55, 70, 35, 40, 75, 70, 0, 1, 96, 9, 5, 0, 0, 0, 10, 45, 30, 70}},
-    {"Shoreline",    {40, 60, 30, 0, 30, 40, 40, 0, 85, 4, 55, 95, 30, 80, 0, 85, 0, 1, 64, 4, 6, 0, 0, 0, 40, 20, 0, 30}},
-    {"Glass",        {35, 80, 30, 20, 60, 55, 25, 25, 45, 2, 65, 80, 55, 45, 90, 50, 0, 1, 76, 3, 7, 1, 0, 1, 10, 30, 10, 85}},
-    {"Tides",        {55, 60, 40, 35, 45, 75, 10, 40, 50, 3, 65, 85, 60, 60, 55, 95, 0, 1, 70, 10, 4, 0, 1, 0, 25, 55, 10, 50}},
+    {"Starling",  {60, 70, 40, 45, 40, 45, 20, 45, 40, 2, 60, 75, 50, 45, 55, 60, 0, 1, 96, 2, 1, 0, 0, 0, 15, 40,
+                   10, 60, 55, 45, 60, 70, 8, 60, 85, 1}},
+    {"Heron",     {65, 60, 45, 15, 30, 25, 50, 20, 50, 3, 75, 90, 30, 75, 30, 45, 0, 1, 60, 5, 3, 0, 1, -1, 45, 25,
+                   0, 35, 85, 15, 30, 25, 4, 40, 60, 2}},
+    {"Fireflies", {35, 70, 25, 20, 35, 40, 35, 25, 65, 1, 70, 85, 45, 55, 70, 55, 0, 1, 84, 9, 7, 0, 0, 0, 20, 30,
+                   0, 80, 40, 60, 80, 50, 5, 80, 70, 3}},
+    /* the firmware's extras (plan/presets.md, "Firmware extras") */
+    {"Nightjar",  {55, 60, 55, 30, 35, 35, 30, 30, 45, 3, 70, 85, 25, 65, 20, 50, 0, 1, 66, 0, 5, 0, 1, 0, 30, 30,
+                   15, 25, 65, 25, 35, 40, 5, 30, 65, 4}},
+    {"Skylark",   {40, 75, 35, 50, 45, 40, 25, 50, 40, 1, 55, 70, 60, 40, 60, 55, 0, 1, 108, 7, 0, 0, 0, 0, 10, 40,
+                   15, 70, 60, 35, 70, 60, 6, 75, 90, 5}},
+    {"Swift",     {40, 70, 45, 60, 45, 50, 15, 55, 45, 1, 55, 70, 55, 35, 65, 65, 0, 1, 120, 4, 4, 0, 0, 0, 10, 45,
+                   20, 75, 50, 55, 60, 85, 8, 55, 80, 6}},
+    {"Owl",       {70, 55, 50, 0, 30, 30, 55, 0, 55, 4, 80, 95, 25, 80, 15, 40, 0, 1, 52, 11, 2, 0, 1, -1, 50, 20,
+                   0, 30, 90, 10, 20, 20, 3, 35, 55, 7}},
+    {"Aurora",    {60, 60, 30, 15, 35, 45, 45, 20, 60, 3, 75, 90, 55, 80, 45, 85, 0, 1, 72, 3, 6, 0, 1, 0, 35, 30,
+                   0, 50, 75, 30, 55, 45, 6, 65, 75, 8}},
 };
 
 const char *en_piece_name(int i) { return PIECES[(unsigned)i < EN_NPIECES ? i : 0].name; }
@@ -63,7 +76,7 @@ void en_piece(int i, int16_t *par, uint16_t *pool)
     int p;
     i = (unsigned)i < EN_NPIECES ? i : 0;
     for (p = 0; p < P_NPARAMS; p++)
-        par[p] = p >= P_SETTLE ? PARAMS[p].def : PIECES[i].v[p];
+        par[p] = PIECES[i].v[p];
     *pool = EN_MODE_POOL[PIECES[i].v[P_MODE]];
 }
 
@@ -798,7 +811,7 @@ static uint32_t flock_acc;                       /* time since the last tick, in
 static uint8_t bird_glow[EN_NBIRD];
 volatile uint8_t en_bird_kind[EN_NBIRD], en_bird_x[EN_NBIRD], en_bird_y[EN_NBIRD], en_bird_glow[EN_NBIRD];
 volatile uint8_t en_flock_state, en_flock_focus, en_flock_phase;
-volatile uint32_t en_flock_notes;
+volatile uint32_t en_flock_notes, en_flock_seed;
 const char *const EN_FLOCK_STATE[4] = {"Wander", "Flock", "Motif", "Scatter"};
 
 static int32_t q15(int v) { return (int32_t)v * 32767 / 100; }   /* 0..100 -> Murmur's Q15 */
@@ -845,11 +858,12 @@ static void flock_scale(void)                    /* the pool's mode; a pool of t
     murmur_set_param(&flock, MP_SCALE, MODE_SCALE[best] < MURMUR_SCALE_COUNT ? MODE_SCALE[best] : 0);
 }
 
-static void flock_reset(uint32_t seed)           /* a new flock (a new piece), with the settings now */
+static void flock_reset(uint32_t seed)           /* a new flock (a new preset: its seed), with the settings now */
 {
     static const uint8_t FP[] = {P_SETTLE, P_SLIP, P_GROW, P_WIND, P_BIRDS, P_ALT, P_HARMONY, P_TEMPO, P_ROOT};
     unsigned i;
     murmur_init(&flock, seed);
+    en_flock_seed = seed;
     for (i = 0; i < sizeof FP; i++)
         flock_param(FP[i]);
     flock_scale();
@@ -1323,6 +1337,10 @@ static void apply(int p, int v)
     case P_PADTONE: pad_handoff(); break;        /* the voices cross over as they did for a new key */
     case P_MOTION: motion = (float)v * 0.01f; break;
     case P_BOCT: break;                          /* (the flock's next notes take it) */
+    case P_SEED:                                 /* another preset's seed: its own flock (the same seed: kept) */
+        if ((uint32_t)v != flock.seed)
+            flock_reset((uint32_t)v);
+        break;
     case P_SETTLE: case P_SLIP: case P_GROW: case P_WIND: case P_BIRDS: case P_ALT: case P_HARMONY:
         flock_param(p);
         break;
@@ -1377,7 +1395,7 @@ static void regrow(void)                        /* a new piece: fresh loops, hom
     drums_pattern();
     drift_reset();
     change_pending = 0;
-    flock_reset(rnd());
+    flock_reset((uint32_t)par[P_SEED]);         /* the preset's own flock: the same seed, the same birds */
 }
 
 static void notes_off(void)
@@ -1446,7 +1464,7 @@ void en_init(void)
     drums_pattern();
     drift_reset();
     pl_decay = pl_decay_t;
-    flock_reset(rng);
+    flock_reset((uint32_t)par[P_SEED]);
 }
 
 /* ------------------------------------------------------------ transport --- */

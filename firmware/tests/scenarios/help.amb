@@ -42,5 +42,5 @@ shot space_turning.png
 press HOME
 turn SELECT 3 100
 release HOME
-expect par18 75
+expect par18 99
 expect view 6
