@@ -31,11 +31,13 @@
   S.rngFor = rngFor;
 
   S.resize = function () {
-    dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    /* the page can be taller than the window (short windows scroll), so measure the page, not the window */
+    var page = document.body, P = page.getBoundingClientRect();
+    dpr = Math.min(2, window.devicePixelRatio || 1); W = page.clientWidth || innerWidth; H = page.clientHeight || innerHeight;
     cv.width = W * dpr; cv.height = H * dpr; cvS.width = W * dpr; cvS.height = H * dpr;
     cvA.width = Math.ceil(W / 6); cvA.height = Math.ceil(H / 6);
-    var L = document.querySelector('.left').getBoundingClientRect(), R = document.querySelector('.right').getBoundingClientRect(),
-      T = document.querySelector('.top').getBoundingClientRect(), D = document.querySelector('.dock').getBoundingClientRect();
+    var rel = function (sel) { var r = document.querySelector(sel).getBoundingClientRect(); return { left: r.left - P.left, right: r.right - P.left, top: r.top - P.top, bottom: r.bottom - P.top }; };
+    var L = rel('.left'), R = rel('.right'), T = rel('.top'), D = rel('.dock');
     reg = { x: L.right + 34, y: T.bottom + 84, w: Math.max(200, R.left - L.right - 92), h: Math.max(160, D.top - T.bottom - 112) };
     sx.setTransform(dpr, 0, 0, dpr, 0, 0); sx.clearRect(0, 0, W, H);
     var r = rngFor(9);
@@ -155,11 +157,13 @@
     var dx = S.X(view.phase), glowW = Math.min(140, reg.w * 0.16);
     var dcol = mix(DAWN, S.cur.h, 0.35);
     function afterglow(right) {           // a soft band that fades out to the left of x = right
-      var L0 = Math.max(reg.x, right - glowW), R0 = Math.min(reg.x + reg.w, right);
-      if (R0 <= L0) return;
-      var gx = cx.createLinearGradient(right - glowW, 0, right, 0);
-      gx.addColorStop(0, rgba(dcol, 0)); gx.addColorStop(1, rgba(dcol, 0.07));
-      cx.fillStyle = gx; cx.fillRect(L0, reg.y - 20, R0 - L0, reg.h + 40);
+      var N = 14, sw = glowW / N;           // drawn as thin strips of plain colour (no gradient box edges)
+      for (var g = 0; g < N; g++) {
+        var x1 = right - glowW + g * sw, L0 = Math.max(reg.x, x1), R0 = Math.min(reg.x + reg.w, x1 + sw + 0.5);
+        if (R0 <= L0) continue;
+        cx.fillStyle = rgba(dcol, 0.075 * Math.pow((g + 1) / N, 2));
+        cx.fillRect(L0, reg.y - 20, R0 - L0, reg.h + 40);
+      }
     }
     afterglow(dx);
     if (dx - glowW < reg.x) afterglow(dx + reg.w);   // the part that wrapped round to the right side

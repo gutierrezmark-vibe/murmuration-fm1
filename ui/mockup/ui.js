@@ -433,7 +433,8 @@
         $('fwToggle').setAttribute('aria-pressed', on);
         $('device').hidden = on; $('fwSlot').hidden = !on; MP.visible = !on;
         $('devTitle').textContent = on ? 'real firmware (emulator)' : 'drawn panel';
-        $('devNote').textContent = on ? 'The live emulator runs the real Murmur firmware at 240 MHz. This page’s own sound is muted while it plays.' : 'The real FM-1 layout: 240×240 colour screen, 7 knobs, 14 lit buttons, 27 lit keys. Click it to open it big and play it.';
+        $('devNote').textContent = 'The live emulator runs the real Murmur firmware at 240 MHz. This page’s own sound is muted while it plays.';
+        $('devNote').hidden = !on;
         if (on) {
           var f = document.createElement('iframe');
           f.src = location.origin + '/?fw=my-murmur&mhz=240&embed=1'; f.allow = 'autoplay; midi'; f.title = 'FM-1 emulator running Murmur';
