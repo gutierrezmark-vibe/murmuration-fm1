@@ -17,3 +17,6 @@ backups/
 
 # Listening-test recordings (large; re-make with emulator/tools/listen.mjs)
 emulator/recordings/
+
+# helper worktrees
+.claude/
