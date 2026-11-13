@@ -12,3 +12,25 @@
   - Artifact downloads are blocked here (blob.core.windows.net 403), so CI also posts to a rolling private pre-release "dev": `gh release download dev -R gutierrezmark-vibe/murmuration-fm1 -D /tmp/murmur-dl`.
   - Emulator: listen.mjs @240 MHz, 20 s: PASS, sound 20/20 s, MURMUR splash, AMB-1 garden screen.
   - CPU baseline (AMB-1 sound, Garden piece, Setup page "CPU" readout, emulator): 25%.
+- Step B DONE (13 Nov, commits f9e8972 .. latest).
+  - app/murmur/murmur.{c,h}: the C engine, byte-for-byte the JS twin (tests/host/murmur_compare.sh: 8 runs, ~24.9k events,
+    all 4 states, PASS; also a self-test and a scan that the only 64-bit multiply is in the noinline mul_shr).
+    1220 B of state; host ~120 ns/tick. Spec-vs-JS differences: app/murmur/PORT-LOG.md (the JS wins).
+  - Scales 8 Phrygian, 9 Mixolydian appended to both engines, so every AMB-1 mode has its own.
+  - Wiring (app/dsp/amb.c, "the flock" section): ticked at 1 kHz from the render, each note rings an AMB-1 bell at its
+    exact sample (bird % 4 = which bell colour/pan); AMB-1's loops no longer ring; pad, bass, pulse, echo, plate as AMB-1.
+    NBELL 6 -> 8. Bell register = flock note + 12 (+12 x Bell oct). Chirps: an octave up, half as loud.
+    Tempo = Spin, Root = root, pool -> the nearest mode -> scale. A new piece (regrow) = a new flock.
+  - Pages: Sky (HOME) Settle/Slip/Grow/Wind; Birds (ARP) Level/Birds/Altitude/Harmony; Tide (SELECT only)
+    Evolve/Motion/Drift/Bell tone; others as AMB-1. Hold FX = Scatter (tap FX = Space). HOME+SELECT = tempo.
+  - Screen: a night-sky panel in the garden's place: dawn line, birds (glow when they sing), constellation lines
+    between homed birds in Flock/Motif, state name.
+  - Saves: own tag "MUR1", format 5 (an AMB-1 save on the same FM-1 is never misread).
+  - Tests: new scenario tests/scenarios/flock.amb (sings, settles, hold-FX scatters); AMB-1's scenarios updated for
+    the page changes; murmur-vs-js in run_tests.sh.
+  - Emulator (listen.mjs @240 MHz): plays, Wander -> Flock -> Motif -> Scatter seen on screen.
+  - CPU (Setup page readout, emulator): AMB-1 alone 25%; Murmur defaults 36%; stress (8 birds, Grow 100, tempo 120)
+    38-40%. Under the 70% rule. Real hardware still to confirm (the emulator's timing is a model).
+  - Not done yet: ALGORITHM = Birds, SELECT = Harmony, PRESETS = Seed, GLO+K1 = Altitude (the agreed panel map; AMB-1's
+    SELECT/ALGO/PRESETS meanings kept for now); the flock ignores keys' custom pools (nearest mode instead);
+    MIDI clock in drives AMB-1's grid but not the flock; Ground/Wingbeats layers; Mood link.
