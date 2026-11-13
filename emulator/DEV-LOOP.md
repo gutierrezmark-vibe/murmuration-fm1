@@ -92,3 +92,7 @@ Keep a copy of any changed file outside `site/` (e.g. `emulator/overrides/`) so 
 ## Refreshing the emulator to a newer version
 Copy `vendor/fm1-emu/web/*` (as in its web/build.sh) into `emulator/site/` and download the matching
 `fm1_web.wasm` from https://joakimeriksson.github.io/fm1-emu/fm1_web.wasm (or build it with Rust: not installed).
+
+## Script encoder numbers (checked 13 Nov 2026, vendor/fm1-emu crates/fm1-live/src/panel.rs)
+`eN:clicks` uses the matrix number, not the panel order: **SELECT e0, ALGORITHM e1, KNOB1 e2, KNOB2 e3, KNOB3 e4,
+KNOB4 e5, PRESETS e6**.

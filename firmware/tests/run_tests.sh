@@ -21,6 +21,7 @@ run() {
     else
         echo "  FAIL $name (see $OUT/$name.log)"
         tail -15 "$OUT/$name.log" | sed 's/^/       /'
+        grep -m3 "FAIL" "$OUT/$name.log" | sed 's/^/       first: /'   # (Murmuration: the first failures, in full)
         FAIL=1
     fi
 }
