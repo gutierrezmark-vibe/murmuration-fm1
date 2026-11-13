@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Murmuration lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: #0a0f18; color: #dfe7f3; font: 14px -apple-system, Helvetica, sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 18px; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+  p.sub { margin: 0 0 12px; color: #9fb0c8; max-width: 560px; line-height: 1.4; }
+  .panel { background: #111a28; border-radius: 10px; padding: 14px 16px; }
+  .ctl { display: grid; grid-template-columns: 92px 190px 46px; align-items: center; gap: 6px; margin: 5px 0; }
+  .ctl label { font-weight: 600; }
+  .hint { grid-column: 1 / 4; color: #7f90a8; font-size: 12px; margin: -3px 0 6px; }
+  .val { text-align: right; color: #9fb0c8; font-variant-numeric: tabular-nums; }
+  button { background: #22324a; color: #e8f1ff; border: 0; border-radius: 7px; padding: 8px 12px; margin: 3px 3px 3px 0; font: inherit; cursor: pointer; }
+  button.primary { background: #3d7a5a; font-weight: 600; }
+  button.on { background: #9a4a4a; }
+  select, input[type=number] { background: #0d1420; color: #e8f1ff; border: 1px solid #2a3a52; border-radius: 6px; padding: 4px; font: inherit; }
+  canvas { display: block; border-radius: 10px; }
+  #status { color: #9fb0c8; font-size: 12px; margin-top: 8px; min-height: 32px; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #7f90a8; margin: 12px 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Murmuration lab</h1>
+    <p class="sub">Notes wander as birds, flock into a motif, grow variations, then slip free. The beam sweeps once per bar, and each bird sings when the beam passes it. Distance from the centre is pitch. Rings on the pond and the strip below are the motif memory.</p>
+    <canvas id="pond" width="520" height="520"></canvas>
+    <h2>Motif memory (one cell per beat)</h2>
+    <canvas id="strip" width="520" height="90"></canvas>
+  </div>
+  <div class="panel">
+    <button id="start" class="primary">Start</button>
+    <button id="scatter">Scatter!</button>
+    <button id="restart">Restart (same seed)</button>
+    <button id="newseed">New seed</button><br>
+    <button id="record">Record take</button>
+    <button id="replay">Replay take</button>
+    <div class="ctl"><label>Seed</label><input id="seed" type="number" value="12345" min="0" max="4294967295"><span></span></div>
+    <div id="controls"></div>
+    <h2>Notes</h2>
+    <div class="ctl"><label>Scale</label><select id="scale"></select><span></span></div>
+    <div class="ctl"><label>Root</label><select id="root"></select><span></span></div>
+    <div class="ctl"><label>Steps/bar</label><select id="steps"><option>8</option><option>12</option><option selected>16</option></select><span></span></div>
+    <h2>Sound (lab only, not part of the engine)</h2>
+    <div id="sound"></div>
+    <div id="status">Press Start. (Opened from Finder? That's fine: everything is local.)</div>
+  </div>
+</main>
+<script src="murmur-core.js"></script>
+<script src="murmur-engine.js"></script>
+<script src="voice.js"></script>
+<script src="viz.js"></script>
+<script>
+(function () {
+  'use strict';
+  var M = window.Murmur, E = M.engine, C = M.core;
+  var HERO = [
+    { id: E.P_SETTLE, name: 'Settle', min: 0, max: 1, def: 0.7, hint: 'left: keeps wandering. right: locks into a motif' },
+    { id: E.P_SLIP, name: 'Slip', min: 0, max: 1, def: 0.3, hint: 'how often the motif breaks free (and stray notes)' },
+    { id: E.P_GROW, name: 'Grow', min: 0, max: 1, def: 0.4, hint: 'variations hatching from the motif, and tree depth' },
+    { id: E.P_BIRDS, name: 'Birds', min: 1, max: 8, def: 5, int: true, hint: 'core flock size (hatchlings add up to 12)' },
+    { id: E.P_WIND, name: 'Wind', min: 0, max: 1, def: 0.5, hint: 'turbulence while wandering: range, looseness, chirps' },
+    { id: E.P_ALTITUDE, name: 'Altitude', min: 0, max: 1, def: 0.55, hint: 'low register to high register' },
+    { id: E.P_HARMONY, name: 'Harmony', min: 0, max: 1, def: 0.8, hint: 'left: root only. right: every scale note' },
+    { id: E.P_SPIN, name: 'Spin', min: 20, max: 160, def: 72, int: true, hint: 'tempo in BPM (one turn = one bar)' }
+  ];
+  var SOUND = [
+    { key: 'volume', name: 'Volume', def: 0.6 }, { key: 'space', name: 'Space', def: 0.55 }, { key: 'bright', name: 'Brightness', def: 1.0 }
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  var values = {};          // param id -> engine value
+  var ctx = null, voice = null, e = null, t0 = 0, timer = null, running = false;
+  var viz = new M.Viz($('pond'), $('strip'));
+  var log = [], recording = false, replaying = false, replayIdx = 0, recEnd = null;
+  var hash = 0x811C9DC5 >>> 0, evCount = 0, pendingFlash = [];
+
+  function toEngine(c, v) { return c.int ? Math.round(v) : Math.round(v * 32767); }
+  function addSlider(parent, c, onInput) {
+    var row = document.createElement('div'); row.className = 'ctl';
+    var step = c.int ? 1 : 0.001;
+    row.innerHTML = '<label>' + c.name + '</label><input type="range" min="' + c.min + '" max="' + c.max + '" step="' + step + '" value="' + c.def + '"><span class="val"></span>' + (c.hint ? '<div class="hint">' + c.hint + '</div>' : '');
+    var input = row.querySelector('input'), val = row.querySelector('.val');
+    function upd() { val.textContent = c.int ? input.value : Number(input.value).toFixed(2); onInput(Number(input.value)); }
+    input.addEventListener('input', upd); parent.appendChild(row); upd();
+  }
+  HERO.forEach(function (c) { addSlider($('controls'), c, function (v) { setParam(c.id, toEngine(c, v)); }); });
+  var sound = { volume: 0.6, space: 0.55, bright: 1 };
+  SOUND.forEach(function (c) { addSlider($('sound'), { name: c.name, min: 0, max: c.key === 'bright' ? 2 : 1, def: c.def }, function (v) { sound[c.key] = v; applySound(); }); });
+  C.SCALES.forEach(function (s, i) { var o = document.createElement('option'); o.value = i; o.textContent = s.name; if (i === 2) o.selected = true; $('scale').appendChild(o); });
+  ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'].forEach(function (n, i) { var o = document.createElement('option'); o.value = i; o.textContent = n; $('root').appendChild(o); });
+  $('scale').onchange = function () { setParam(E.P_SCALE, +this.value); };
+  $('root').onchange = function () { setParam(E.P_ROOT, +this.value); };
+  $('steps').onchange = function () { setParam(E.P_STEPS, +this.value); };
+  values[E.P_SCALE] = 2; values[E.P_ROOT] = 0; values[E.P_STEPS] = 16;
+
+  function applySound() { if (voice) { voice.setVolume(sound.volume); voice.setSpace(sound.space); voice.brightness = sound.bright; } }
+  function setParam(id, v) {
+    values[id] = v;
+    if (e && !replaying) { E.murmur_set_param(e, id, v); if (recording) log.push([e.tick, id, v]); }
+  }
+  function freshEngine() {
+    var seed = (Number($('seed').value) >>> 0);
+    e = E.murmur_init(seed);
+    hash = 0x811C9DC5 >>> 0; evCount = 0;
+    Object.keys(values).forEach(function (id) { E.murmur_set_param(e, +id, values[id]); });
+    // Note: init spawned the default 5 birds; Birds changes then apply one per bar (same in C).
+    if (ctx) t0 = ctx.currentTime + 0.12;
+  }
+  function initialLog() { return Object.keys(values).map(function (id) { return [0, +id, values[id]]; }); }
+
+  function pump() {
+    if (!running) return;
+    var target = (ctx.currentTime - t0 + 0.15) * E.TICK_HZ;
+    while (e.tick < target) {
+      if (replaying) {
+        while (replayIdx < log.length && log[replayIdx][0] <= e.tick) {
+          var L = log[replayIdx++];
+          if (L[1] < 0) E.murmur_scatter_now(e); else E.murmur_set_param(e, L[1], L[2]);
+        }
+      }
+      E.murmur_tick(e);
+      for (var i = 0; i < e.events.length; i++) {
+        var ev = e.events[i], when = t0 + ev.tick / E.TICK_HZ;
+        evCount++;
+        [ev.tick, ev.kind, ev.bird, ev.note, ev.vel, ev.dur].forEach(function (v) { hash = Math.imul(hash ^ (v & 0xFFFF), 16777619) >>> 0; });
+        voice.play(ev, when, 1 / E.TICK_HZ);
+        pendingFlash.push({ ev: ev, at: when });
+      }
+      e.events.length = 0;
+      if (replaying && recEnd && e.tick === recEnd.tick) {
+        status(hash === recEnd.hash ? 'Replay reached the end of the take: identical to the recording (same notes, bit for bit).' : 'Replay differs from the recording!');
+      }
+    }
+  }
+  function frame() {
+    if (e) {
+      var now = ctx ? ctx.currentTime : 0;
+      pendingFlash = pendingFlash.filter(function (f) { if (f.at <= now) { viz.flash(f.ev, now * 1000 + 220); return false; } return true; });
+      viz.draw(e, now * 1000);
+      if (!replaying || !recEnd || e.tick < recEnd.tick) {
+        var tag = recording ? ' | RECORDING' : (replaying ? ' | REPLAYING' : '');
+        $('status').textContent = 'seed ' + e.seed + ' | ' + E.STATE_NAMES[e.state] + ' | bar ' + e.bar + ' | notes ' + evCount + ' | fingerprint ' + hash.toString(16) + tag;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  function status(t) { $('status').textContent = t; }
+  function start() {
+    if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); voice = new M.Voice(ctx); applySound(); }
+    ctx.resume();
+    if (!e) freshEngine(); else t0 = ctx.currentTime + 0.12 - e.tick / E.TICK_HZ;
+    running = true; timer = setInterval(pump, 25); $('start').textContent = 'Stop'; $('start').classList.add('on');
+  }
+  function stop() { running = false; clearInterval(timer); $('start').textContent = 'Start'; $('start').classList.remove('on'); }
+  $('start').onclick = function () { running ? stop() : start(); };
+  $('restart').onclick = function () { recording = false; replaying = false; $('record').classList.remove('on'); freshEngine(); if (!running) start(); };
+  $('newseed').onclick = function () { $('seed').value = (Math.random() * 4294967295) >>> 0; $('restart').onclick(); };
+  $('scatter').onclick = function () { if (!e || replaying) return; E.murmur_scatter_now(e); if (recording) log.push([e.tick, -1, 0]); };
+  $('record').onclick = function () {
+    replaying = false; log = initialLog(); recording = true; recEnd = null;
+    $('record').classList.add('on'); freshEngine(); if (!running) start();
+  };
+  $('replay').onclick = function () {
+    if (!log.length) { status('Record a take first: press Record take, play with the controls, then Replay take.'); return; }
+    if (recording) recEnd = { tick: e.tick, hash: hash };
+    recording = false; $('record').classList.remove('on');
+    replaying = true; replayIdx = 0; freshEngine(); if (!running) start();
+  };
+  freshEngine();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

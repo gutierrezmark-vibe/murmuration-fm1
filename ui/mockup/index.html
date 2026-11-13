@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Murmuration · FM-1 emulator preview</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="wander">
+<canvas id="aurora" aria-hidden="true"></canvas>
+<canvas id="stars" aria-hidden="true"></canvas>
+<canvas id="sky" aria-label="Night sky: each glowing bird is a note. Height is pitch."></canvas>
+
+<header class="top glass">
+  <div class="lockup">
+    <svg id="glyph" viewBox="0 0 40 40" aria-hidden="true"></svg>
+    <div>
+      <div class="word">M<span class="u">U</span>RM<span class="u">U</span>RATION</div>
+      <div class="sub">for m-vave FM-1 · emulator preview</div>
+    </div>
+  </div>
+  <nav class="stepper" aria-label="Lifecycle">
+    <button data-go="wander"><i class="ic ic-wander"></i>Wander<b></b></button>
+    <button data-go="flock"><i class="ic ic-flock"></i>Flock<b></b></button>
+    <button data-go="motif"><i class="ic ic-motif"></i>Motif<b></b></button>
+    <button data-go="scatter"><i class="ic ic-scatter"></i>Scatter<b></b></button>
+  </nav>
+  <div class="transport">
+    <label class="tempo" title="Tempo: drag or use arrow keys"><span>Tempo</span><output id="bpm" tabindex="0" role="spinbutton" aria-valuenow="92">92</output></label>
+    <button id="auto" class="chip on" aria-pressed="true" title="Cycle through the states by itself">Auto</button>
+    <button id="lockNow" class="chip" title="Lock the motif now (L)">Lock</button>
+    <button id="scatterNow" class="chip" title="Scatter the flock now (S)">Scatter</button>
+    <button id="rm" class="chip" aria-pressed="false" title="Reduce motion (R)">Reduce motion</button>
+    <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="Volume">
+    <button id="start" class="start">Start sound</button>
+  </div>
+</header>
+
+<aside class="left glass" aria-label="FM-1 device">
+  <div class="ptitle">FM-1 <span>live panel</span></div>
+  <!-- Device panel. Later this block can be swapped for the live emulator iframe (&embed=1). -->
+  <div id="device" class="device"></div>
+  <p class="note">Real FM-1 layout: 240×240 colour screen, 7 encoders, MASTER volume, 14 lit buttons, 27 lit keys (F3–G5).</p>
+</aside>
+
+<aside class="right glass" aria-label="Scale and seed">
+  <div class="ptitle">Scale <span id="scaleName">D Dorian</span></div>
+  <svg id="wheel" viewBox="-110 -110 220 220" role="group" aria-label="Scale wheel. Click a note to set the root."></svg>
+  <div class="ptitle">Seed <span id="seedCode">#3A7F</span></div>
+  <canvas id="finger" width="400" height="400" aria-label="Seed fingerprint"></canvas>
+  <div class="constel"><small>Constellation</small><strong id="constName">The Silver Heron</strong></div>
+  <button id="newSeed" class="chip wide">New seed (N)</button>
+</aside>
+
+<div id="caption" class="caption" aria-live="polite"><strong>Wander</strong><span>Notes drift freely through the scale.</span></div>
+<button id="wake" class="wake">Tap to wake the flock <span>sound on</span></button>
+
+<footer class="dock glass">
+  <div class="ribbonrow">
+    <div class="ptitle">Motif <span>click a step to pin it</span></div>
+    <div id="ribbon" class="ribbon"></div>
+    <div class="lockmeter"><small>Lock</small><div class="bar"><i id="lockBar"></i></div><output id="lockPct">0%</output></div>
+  </div>
+  <div id="knobs" class="knobs"></div>
+</footer>
+
+<script src="engine.js"></script>
+<script src="audio.js"></script>
+<script src="sky.js"></script>
+<script src="panel.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

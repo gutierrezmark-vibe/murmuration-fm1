@@ -1,0 +1,15 @@
+# Third-party repos we only read (re-download with git clone; see plan/game-plan.md)
+vendor/
+
+# Copy of Joakim Eriksson's emulator site and test firmwares (re-download; see emulator/DEV-LOOP.md)
+emulator/site/
+emulator/test-packages/
+emulator/my-firmware/*.fwsc
+
+# Reference screenshot taken from another project
+ui/screenshots/ref/
+
+# Backups and Mac clutter
+*.backup-*
+.DS_Store
+__pycache__/
