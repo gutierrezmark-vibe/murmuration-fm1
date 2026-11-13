@@ -1,0 +1,22 @@
+# Murmuration's build settings (fm1-base's tools/build.py: ./build.sh). Forked from AMB-1 by Charles Vestal (MPL-2.0).
+title = "Murmuration"
+name = "Murmur"                # the build's files: murmur.fwsc, murmur-X.Y.fwsc
+id_prefix = "FM-1_6876"        # package identity, Murmur's own (MURM on a phone keypad): dev FM-1_687600, releases FM-1_6876XXYYZZ
+usb_manufacturer = "Murmuration"
+usb_product = "Murmuration FM-1"
+ble = false                    # never uses the radio
+usb_audio_in = true            # the music recordable over USB
+usb_audio_out = false
+words = "words.tsv"
+include = ["dsp"]
+o2 = ["dsp/amb.c"]             # the engine, at -O2
+# the site
+tagline = "A flock of notes that remembers its song"
+repo = "https://github.com/gutierrezmark-vibe/murmuration-fm1"
+licence = "MPL-2.0"
+credits = "Forked from AMB-1 by Charles Vestal. Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+
+# firmware.json, for firmware hubs (fm1-base docs/FIRMWARE-JSON.md)
+author = "Mark Gutierrez"
+description = "Murmuration turns the M-VAVE FM-1 into a generative flock of notes. Birds of sound wander a night sky; turn Settle and they come home, one per beat, until they lock into a melody drawn as a constellation. Hatchling notes grow from it and fly off, gusts scatter the flock, and when it settles again the new tune remembers the old one."
+tags = ["generative", "ambient", "fm"]

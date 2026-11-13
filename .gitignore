@@ -13,3 +13,4 @@ ui/screenshots/ref/
 *.backup-*
 .DS_Store
 __pycache__/
+backups/

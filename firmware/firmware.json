@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "murmur",
+  "name": "Murmuration",
+  "author": "Mark Gutierrez",
+  "license": "MPL-2.0",
+  "tagline": "A flock of notes that remembers its song",
+  "description": "Murmuration turns the M-VAVE FM-1 into a generative flock of notes. Birds of sound wander a night sky; turn Settle and they come home, one per beat, until they lock into a melody drawn as a constellation. Hatchling notes grow from it and fly off, gusts scatter the flock, and when it settles again the new tune remembers the old one.",
+  "tags": ["generative", "ambient", "fm"],
+  "source": "https://github.com/gutierrezmark-vibe/murmuration-fm1",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["usb-audio-in", "screen-reader"]
+  },
+  "credits": "Forked from AMB-1 by Charles Vestal. Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+}
