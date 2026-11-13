@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 BIN=$OUT/murmur_test
 $CC -O2 -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -o $BIN tests/host/murmur_test.c app/murmur/murmur.c || { echo "FAIL (build)"; exit 1; }
 
-# Param ids: 0 Settle 1 Slip 2 Grow 3 Birds 4 Wind 5 Altitude 6 Harmony 7 Spin 8 Scale 9 Root 10 Steps; -1 = Scatter!
+# Param ids: 0 Settle 1 Slip 2 Grow 3 Birds 4 Wind 5 Altitude 6 Harmony 7 Spin 8 Scale 9 Root 10 Steps 11 Mask; -1 = Scatter!
 # Sweep A (30 min): slow ramps of every parameter, out-of-range values, and Scatter! presses.
 awk 'function tri(t, per, lo, hi,   x) { x = (t % per) / per; x = x < 0.5 ? 2 * x : 2 - 2 * x; return int(lo + (hi - lo) * x) }
 BEGIN {
@@ -63,6 +63,21 @@ function r() { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 
 # Busy: 8 birds at 160 BPM, Grow max, Settle high, lots of wind (worst case for events and hatchlings).
 printf "0 3 8\n0 7 160\n0 2 32767\n0 0 30000\n0 4 32767\n0 6 32767\n600000 1 32767\n700000 1 9830\n" > $OUT/busy.txt
 
+# Mask (20 min, added 13 Nov 2026): the pool mask (id 11) the FM-1's keys set. Dorian + F# first (a note the scale
+# lacks), then random 12-bit masks (some negative, some without the root: it stays in), scale changes, Harmony
+# sweeping, Settle high enough to lock, Scatter! presses.
+awk 'function tri(t, per, lo, hi,   x) { x = (t % per) / per; x = x < 0.5 ? 2 * x : 2 - 2 * x; return int(lo + (hi - lo) * x) }
+BEGIN {
+  x = 777
+  print 0, 0, 27000; print 0, 6, 32767; print 0, 11, 1725; print 0, 2, 26000
+  for (t = 90000; t < 1200000; t += 25000 + int(r() * 40000)) print t, 11, int(r() * 4096) - (r() < 0.15 ? 9000 : 0)
+  for (t = 300000; t < 1200000; t += 2500) print t, 6, tri(t, 200000, 0, 32767)
+  for (t = 150000; t < 1200000; t += 110000) print t, 8, int(r() * 10)
+  print 500000, 11, 145; print 700000, 11, 4095; print 760000, 11, 164
+  for (t = 200000; t < 1200000; t += 170000) print t, -1, 0
+}
+function r() { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }' | sort -s -n -k1,1 > $OUT/mask.txt
+
 FAIL=0
 TOTAL=0
 compare() {   # name seed ticks [script]
@@ -90,6 +105,8 @@ compare sweepA_s1  1          1800000 $OUT/sweep_a.txt
 compare sweepA_s7  0xDEADBEEF 1800000 $OUT/sweep_a.txt
 compare sweepB_s3  3          1200000 $OUT/sweep_b.txt
 compare busy_s99  99         1200000 $OUT/busy.txt
+compare mask_s5    5          1200000 $OUT/mask.txt
+compare mask_s11   11         1200000 $OUT/mask.txt
 echo "self-test:"
 if $BIN self > $OUT/self.txt; then :; else FAIL=1; fi
 sed "s/^/  /" $OUT/self.txt

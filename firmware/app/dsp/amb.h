@@ -119,6 +119,8 @@ extern volatile uint8_t en_flock_focus;          /* 0..100 */
 extern volatile uint8_t en_flock_phase;          /* the dawn line, 0..255 across a bar */
 extern volatile uint32_t en_flock_notes;         /* notes sung since start (for tests) */
 extern volatile uint32_t en_flock_seed;          /* the seed the flock grew from: the preset's (for tests) */
+extern volatile uint32_t en_flock_pcs, en_flock_off;   /* since the pool last changed: the notes sung (bit i: root + i),
+                                                        * how many outside the pool (for tests) */
 extern const char *const EN_FLOCK_STATE[4];
 
 /* the pure parts, for the tests and the screen */

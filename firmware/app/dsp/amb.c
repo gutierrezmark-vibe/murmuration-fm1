@@ -812,7 +812,7 @@ static uint32_t flock_acc;                       /* time since the last tick, in
 static uint8_t bird_glow[EN_NBIRD];
 volatile uint8_t en_bird_kind[EN_NBIRD], en_bird_x[EN_NBIRD], en_bird_y[EN_NBIRD], en_bird_glow[EN_NBIRD];
 volatile uint8_t en_flock_state, en_flock_focus, en_flock_phase;
-volatile uint32_t en_flock_notes, en_flock_seed;
+volatile uint32_t en_flock_notes, en_flock_seed, en_flock_pcs, en_flock_off;
 const char *const EN_FLOCK_STATE[4] = {"Wander", "Flock", "Motif", "Scatter"};
 
 static int32_t q15(int v) { return (int32_t)v * 32767 / 100; }   /* 0..100 -> Murmur's Q15 */
@@ -845,7 +845,9 @@ static int bits12(uint32_t v)
     return n;
 }
 
-static void flock_scale(void)                    /* the pool's mode; a pool of the player's own: the nearest */
+/* the pool's scale: the mode's own, or for a pool of the player's own the nearest mode's weights; and the pool itself
+ * as the flock's mask, so it sings exactly the pool's notes (a note the mode lacks comes in at a high Harmony) */
+static void flock_scale(void)
 {
     int m, best = 0, bs = -99;
     for (m = 0; m < EN_NMODES; m++) {
@@ -857,6 +859,7 @@ static void flock_scale(void)                    /* the pool's mode; a pool of t
         }
     }
     murmur_set_param(&flock, MP_SCALE, MODE_SCALE[best] < MURMUR_SCALE_COUNT ? MODE_SCALE[best] : 0);
+    murmur_set_param(&flock, MP_MASK, (int32_t)pool);
 }
 
 static void flock_reset(uint32_t seed)           /* a new flock (a new preset: its seed), with the settings now */
@@ -893,6 +896,12 @@ static void flock_note(const murmur_ev_t *ev, int32_t at)
     if (ev->bird < EN_NBIRD)
         bird_glow[ev->bird] = 255;
     en_flock_notes++;
+    {                                            /* (tests) which notes of the pool it sang, and any outside it */
+        uint32_t rel = ((uint32_t)ev->note + 12u * 4u - (uint32_t)par[P_ROOT]) % 12u;
+        en_flock_pcs |= 1u << rel;
+        if (!(pool >> rel & 1u))
+            en_flock_off++;
+    }
 }
 
 static void flock_run(uint32_t k)                /* before a chunk of k samples: its ticks, its notes */
@@ -1376,6 +1385,7 @@ static void apply(int p, int v)
 static void pool_set(uint32_t p)
 {
     pool = (p | 1u) & 0xFFFu;
+    en_flock_pcs = en_flock_off = 0;
     flock_scale();
     scale_set();
     if (deg >= nsteps)

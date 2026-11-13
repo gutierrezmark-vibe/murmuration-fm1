@@ -189,6 +189,29 @@ static int cmd_self(void)
     murmur_set_param(&e, MP_ROOT, -1);    ok = ok && e.p[MP_ROOT] == 0;
     check(ok, "parameter clamps match the JS");
 
+    /* the pool mask: only the mask's notes; a note the scale lacks (E in C Dorian) sings at a high Harmony */
+    {
+        int pcs[12] = { 0 }, only = 1;
+        murmur_init(&e, 3);
+        murmur_set_param(&e, MP_MASK, 0x090);              /* E and G; the root comes in by itself */
+        ok = e.p[MP_MASK] == 0x091;
+        murmur_set_param(&e, MP_HARMONY, 32767);
+        for (i = 0; i < 300000; i++) {
+            murmur_tick(&e);
+            while (murmur_pop(&e, &ev)) {
+                int pc = (ev.note - MURMUR_BASE_NOTE - e.p[MP_ROOT]) % 12;
+                pcs[pc]++;
+                if (!(0x091 >> pc & 1)) only = 0;
+            }
+        }
+        check(ok && only && pcs[0] && pcs[4] && pcs[7], "pool mask: only its notes (root, E, G), E (not in Dorian) too");
+        murmur_init(&e, 3);
+        murmur_init(&f, 3);
+        murmur_set_param(&f, MP_MASK, MURMUR_MASK_ALL);
+        ok = memcmp(e.wt, murmur_scale_weights[2], 12) == 0 && memcmp(f.wt, e.wt, 12) == 0;
+        check(ok, "pool mask: all 12 = the scale's own weights");
+    }
+
     printf("%s\n", fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }

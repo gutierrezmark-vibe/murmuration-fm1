@@ -80,6 +80,18 @@ const uint8_t murmur_scale_weights[MURMUR_SCALE_COUNT][12] = {
 const char *const murmur_state_names[MST_COUNT] = { "WANDER", "FLOCK", "MOTIF", "SCATTER" };
 
 static int32_t harmony_threshold(int32_t harmony) { return 255 - mul_shr(harmony, 222, 15); }
+/* the pool mask (JS mask_weights): the scale's weights for the notes in the mask, 0 for the rest, and a note the scale
+ * lacks (<= 32) but the player put in: MURMUR_MASK_W. A note is allowed when in the mask AND past the Harmony threshold.
+ * All 12: the scale's own weights. */
+static void mask_weights(uint8_t *out, const uint8_t *w, int32_t mask)
+{
+    int pc;
+    for (pc = 0; pc < 12; pc++) {
+        if (mask == MURMUR_MASK_ALL) out[pc] = w[pc];
+        else if (!((mask >> pc) & 1)) out[pc] = 0;
+        else out[pc] = w[pc] > 32 ? w[pc] : MURMUR_MASK_W;
+    }
+}
 /* s % 12 for s in 0..36 by table: the compiler turns s % 12 (and even a subtract loop) into a widening multiply */
 static const uint8_t PCLASS[MURMUR_NOTE_SPAN] = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0
@@ -159,7 +171,7 @@ static int32_t slot_of(const murmur_t *e, int32_t th)
 {
     return mul_shr((th + idiv(POS_ONE, 2 * steps(e))) & POS_MASK, steps(e), 24);
 }
-static const uint8_t *weights(const murmur_t *e) { return murmur_scale_weights[e->p[MP_SCALE]]; }
+static const uint8_t *weights(const murmur_t *e) { return e->wt; }
 static int32_t thresh(const murmur_t *e) { return harmony_threshold(e->p[MP_HARMONY]); }
 static int32_t snap_note(const murmur_t *e, int32_t s) { return quantize_x(s * 256, weights(e), thresh(e), -1); }
 
@@ -431,7 +443,7 @@ static void on_bar(murmur_t *e)
 /* ---- API ---- */
 void murmur_init(murmur_t *e, uint32_t seed)
 {
-    static const int32_t defaults[MP_COUNT] = { 22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16 };
+    static const int32_t defaults[MP_COUNT] = { 22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, MURMUR_MASK_ALL };
     unsigned char *z = (unsigned char *)e;
     unsigned n;
     int i;
@@ -445,6 +457,7 @@ void murmur_init(murmur_t *e, uint32_t seed)
     for (i = 0; i < MURMUR_MAX_BIRDS; i++) { e->birds[i].mass = 1; e->birds[i].home = -1; e->birds[i].last = -1; }
     for (i = 0; i < MURMUR_MAX_SLOTS; i++) e->mem[i].owner = -1;
     for (i = 0; i < MP_COUNT; i++) e->p[i] = defaults[i];
+    mask_weights(e->wt, murmur_scale_weights[e->p[MP_SCALE]], e->p[MP_MASK]);
     for (i = 0; i < e->p[MP_BIRDS]; i++) spawn_core(e);
 }
 
@@ -457,8 +470,10 @@ void murmur_set_param(murmur_t *e, int id, int32_t v)
     else if (id == MP_SCALE) v = clamp(v, 0, MURMUR_SCALE_COUNT - 1);
     else if (id == MP_ROOT) v = clamp(v, 0, 11);
     else if (id == MP_STEPS) v = (v == 8 || v == 12) ? v : 16;
+    else if (id == MP_MASK) v = (v & MURMUR_MASK_ALL) | 1;                          /* 12 bits, the root always in */
     else v = clamp(v, 0, Q15);
     e->p[id] = v;
+    if (id == MP_SCALE || id == MP_MASK) mask_weights(e->wt, murmur_scale_weights[e->p[MP_SCALE]], e->p[MP_MASK]);
     if (id == MP_STEPS) for (k = v; k < MURMUR_MAX_SLOTS; k++) forget_slot(e, k);   /* slots beyond the new length */
 }
 

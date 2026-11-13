@@ -18,7 +18,9 @@
   var EV_SING = 0, EV_CHIRP = 1;
   /* parameter ids */
   var P_SETTLE = 0, P_SLIP = 1, P_GROW = 2, P_BIRDS = 3, P_WIND = 4, P_ALTITUDE = 5,
-      P_HARMONY = 6, P_SPIN = 7, P_SCALE = 8, P_ROOT = 9, P_STEPS = 10, P_COUNT = 11;
+      P_HARMONY = 6, P_SPIN = 7, P_SCALE = 8, P_ROOT = 9, P_STEPS = 10,
+      P_MASK = 11,                            // added 13 Nov 2026: the pool mask (core mask_weights), default all 12
+      P_COUNT = 12;
 
   var FOCUS_SHIFT = 14;                       // focus glides to Settle with a ~16 s time constant
   var F_FLOCK_ON = 11469, F_FLOCK_OFF = 8192;  // 0.35 / 0.25
@@ -48,8 +50,10 @@
               acc_th: [], state_changes: 0 };
     for (var i = 0; i < MAX_BIRDS; i++) { e.birds.push(make_bird()); e.acc_th.push(0); }
     for (var k = 0; k < MAX_SLOTS; k++) e.mem.push(make_slot());
-    /* defaults: Settle .7, Slip .3, Grow .4, 5 birds, Wind .5, Altitude .55, Harmony .8, 72 BPM, Dorian, C, 16 steps */
-    e.p = [22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16];
+    /* defaults: Settle .7, Slip .3, Grow .4, 5 birds, Wind .5, Altitude .55, Harmony .8, 72 BPM, Dorian, C, 16 steps,
+     * all 12 notes */
+    e.p = [22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, C.MASK_ALL];
+    e.wt = C.mask_weights(C.SCALES[e.p[P_SCALE]].w, e.p[P_MASK]);   // the weights in use (scale and mask)
     for (var b = 0; b < e.p[P_BIRDS]; b++) spawn_core(e);
     return e;
   }
@@ -60,8 +64,10 @@
     else if (id === P_SCALE) v = clamp(v, 0, C.SCALES.length - 1);
     else if (id === P_ROOT) v = clamp(v, 0, 11);
     else if (id === P_STEPS) v = (v === 8 || v === 12) ? v : 16;
+    else if (id === P_MASK) v = (v & 0xFFF) | 1;   // 12 bits, the root always in
     else v = clamp(v, 0, Q15);
     e.p[id] = v;
+    if (id === P_SCALE || id === P_MASK) e.wt = C.mask_weights(C.SCALES[e.p[P_SCALE]].w, e.p[P_MASK]);
     if (id === P_STEPS) {           // slots beyond the new length are forgotten
       for (var k = v; k < MAX_SLOTS; k++) forget_slot(e, k);
     }
@@ -72,7 +78,7 @@
   function ticks_per_bar(e) { return idiv(240000, e.p[P_SPIN]); }
   function slot_th(e, k) { return idiv(k * POS_ONE, steps(e)); }
   function slot_of(e, th) { return mul_shr((th + idiv(POS_ONE, 2 * steps(e))) & POS_MASK, steps(e), 24); }
-  function weights(e) { return C.SCALES[e.p[P_SCALE]].w; }
+  function weights(e) { return e.wt; }
   function thresh(e) { return C.harmony_threshold(e.p[P_HARMONY]); }
   function snap_note(e, s) { return C.quantize_x(s * 256, weights(e), thresh(e), -1); }
 
@@ -356,7 +362,7 @@
     EV_SING: EV_SING, EV_CHIRP: EV_CHIRP,
     P_SETTLE: P_SETTLE, P_SLIP: P_SLIP, P_GROW: P_GROW, P_BIRDS: P_BIRDS, P_WIND: P_WIND,
     P_ALTITUDE: P_ALTITUDE, P_HARMONY: P_HARMONY, P_SPIN: P_SPIN, P_SCALE: P_SCALE,
-    P_ROOT: P_ROOT, P_STEPS: P_STEPS, P_COUNT: P_COUNT,
+    P_ROOT: P_ROOT, P_STEPS: P_STEPS, P_MASK: P_MASK, P_COUNT: P_COUNT,
     murmur_init: murmur_init, murmur_set_param: murmur_set_param, murmur_tick: murmur_tick,
     murmur_scatter_now: murmur_scatter_now, slot_th: slot_th, ticks_per_bar: ticks_per_bar
   };

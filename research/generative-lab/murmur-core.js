@@ -71,6 +71,21 @@
 
   /* Harmony (Q15) -> weight threshold. 0 => only weight 255 (root). 1 => every weight >= 33. */
   function harmony_threshold(harmony) { return 255 - mul_shr(harmony, 222, 15); }
+
+  /* Pool mask (added 13 Nov 2026 for the FM-1's keys): bit i = root + i semitones, the root always in. A note is allowed
+   * when it is in the mask AND its weight passes the Harmony threshold. The weights used: the scale's for the notes in the
+   * mask, 0 for the rest; a note the scale lacks (weight <= 32) that the player put in counts as a middle weight
+   * (MASK_W), so Harmony still decides when it comes in. All 12 (the default): the scale's own weights, unchanged. */
+  var MASK_ALL = 0xFFF, MASK_W = 96;
+  function mask_weights(w, mask) {
+    var out = [];
+    for (var pc = 0; pc < 12; pc++) {
+      if (mask === MASK_ALL) out.push(w[pc]);
+      else if (!((mask >> pc) & 1)) out.push(0);
+      else out.push(w[pc] > 32 ? w[pc] : MASK_W);
+    }
+    return out;
+  }
   function note_allowed(w, s, thresh) { return w[s % 12] >= thresh; }
 
   /* height (Q24) -> semitone position in Q8, with semitone s centred at s*256 */
@@ -114,6 +129,7 @@
     rng_below: rng_below, rng_chance: rng_chance, rng_bipolar: rng_bipolar,
     SCALES: SCALES, NOTE_SPAN: NOTE_SPAN, BASE_NOTE: BASE_NOTE,
     harmony_threshold: harmony_threshold, note_allowed: note_allowed,
+    MASK_ALL: MASK_ALL, MASK_W: MASK_W, mask_weights: mask_weights,
     y_to_x: y_to_x, note_to_y: note_to_y, quantize_x: quantize_x, scale_step: scale_step,
     note_name: note_name
   };

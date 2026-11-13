@@ -1,0 +1,20 @@
+# the keys are the flock's scale: with the player's own pool (Starling's D Dorian, plus F#, minus B) the flock sings
+# exactly those notes, F# (not in Dorian) too at Starling's Harmony 85; a mode again (SCL) and it is the mode's notes
+wait 300
+expect pool 0x6AD
+# F#3 (key 1, relative 4) in, B3 (key 6, relative 9) out
+tapkey 1
+tapkey 6
+expect pool 0x4BD
+wait 60000
+expect flocknotes >40
+expect flockoff 0
+# every note of the pool sung (F# = bit 4 too), and B (bit 9) never
+expect flockpcs 0x4BD
+shot keyscale.png
+# SCL: Phrygian, the mode's own notes
+tap SEL
+expect pool 0x5AB
+wait 40000
+expect flockoff 0
+expect flockpcs >0
