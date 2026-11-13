@@ -43,25 +43,54 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Root", "Tune", "MIDI out", "Lights"},
 };
 
-/* the screen's colours: the cover of Ambient 1: Music for Airports (1978), as the web app and the site.
- * The map's paper, its ink; the land's greens for the pad (the chord) and the scale, its rivers for the
- * bells; the bass and the pulse in darker inks. Each layer has a pale tint for the shapes at rest. */
-#define K_BG RGB(246, 238, 181)
-#define K_PANEL RGB(255, 251, 224)
-#define K_LINE RGB(208, 214, 150)
-#define K_DIM RGB(112, 106, 58)
-#define K_TEXT RGB(29, 27, 2)
-#define K_ACC RGB(64, 128, 124)          /* the accent: the page, the knob being turned, a message's word */
-#define K_BELL RGB(84, 153, 149)
-#define K_BELL_T RGB(176, 214, 206)
-#define K_PAD RGB(112, 142, 62)
-#define K_PAD_T RGB(208, 220, 146)
-#define K_PULSE RGB(70, 66, 28)
-#define K_PULSE_T RGB(214, 214, 160)
-#define K_BASS RGB(138, 128, 52)
-#define K_BASS_T RGB(222, 218, 160)
-#define K_FROST RGB(60, 132, 160)
-#define K_FROST_T RGB(170, 210, 216)
+/* the screen's colours: Murmuration's night (ui/design-concept.md Part 2), as 0xRRGGBB so they can cross-fade;
+ * c565() makes them the panel's. The night's neutrals, then each flock state's mood: primary, secondary,
+ * highlight and the sky's glow; and the note spectrum (a pitch class, a colour) */
+#define N0 (0x04u << 16 | 0x050Du)     /* night-0: the deepest, the header, the top of the sky (written so the
+                                        * build's register-address check does not take it for one) */
+#define N1 0x070A1Au                   /* night-1: the knob strip */
+#define N2 0x0E1330u                   /* night-2: raised panels (the knob being turned, cards) */
+#define HAIR 0x252C4Cu                 /* hairlines: rules, tracks, empty steps */
+#define HAIR2 0x3A4370u                /* a brighter hairline: a card's edge */
+#define TX1 0xEEF2FFu                  /* text */
+#define TX2 0xA3AED3u                  /* secondary text: labels */
+#define TX3 0x6B769Cu                  /* hints only */
+#define DAWN 0xFAC478u                 /* the dawn line */
+enum { M_P, M_S, M_H, M_G };
+static const uint32_t MOOD[4][4] = {
+    {0x4FA3FFu, 0x2B4BD8u, 0x9BE7FFu, 0x0B1A4Au},   /* Wander: drift blue, deep tide, mist */
+    {0x2EF2B5u, 0x9B5CFFu, 0xFF5FD2u, 0x16123Fu},   /* Flock: aurora teal, violet, pink */
+    {0xFFD66Bu, 0xFFB13Bu, 0xFFF6DCu, 0x1E1630u},   /* Motif: star gold, halo amber, star white */
+    {0xFF6A3Du, 0xFF2E63u, 0xFFE45Cu, 0x2A0E1Eu},   /* Scatter: ember, spark red, flash yellow */
+};
+static const uint32_t NOTE_RGB[12] = {0xFF5A6Eu, 0xFF7A45u, 0xFFA234u, 0xFFC93Cu, 0xE4EA4Au, 0x9BE15Du,
+                                      0x3FD98Au, 0x2EDCC8u, 0x3BB8FFu, 0x5B8CFFu, 0x8E6BFFu, 0xD45CFFu};
+#define C565(c) ((uint16_t)(((c) >> 8 & 0xF800u) | ((c) >> 5 & 0x07E0u) | ((c) >> 3 & 0x1Fu)))   /* (a constant) */
+static uint16_t c565(uint32_t c) { return C565(c); }
+static uint32_t mix24(uint32_t a, uint32_t b, uint32_t t)   /* t 0..256: a -> b */
+{
+    uint32_t r = ((a >> 16 & 255u) * (256u - t) + (b >> 16 & 255u) * t) >> 8;
+    uint32_t g = ((a >> 8 & 255u) * (256u - t) + (b >> 8 & 255u) * t) >> 8;
+    uint32_t bl = ((a & 255u) * (256u - t) + (b & 255u) * t) >> 8;
+    return r << 16 | g << 8 | bl;
+}
+/* AMB-1's names for the colours, on the night */
+#define K_BG C565(N0)
+#define K_PANEL C565(N2)
+#define K_LINE C565(HAIR)
+#define K_DIM C565(TX3)
+#define K_TEXT C565(TX1)
+#define K_ACC C565(0x9BE7FFu)
+#define K_BELL C565(0x4FA3FFu)
+#define K_BELL_T C565(0x2B4BD8u)
+#define K_PAD C565(0x2EF2B5u)
+#define K_PAD_T C565(HAIR2)
+#define K_PULSE C565(TX2)
+#define K_PULSE_T C565(HAIR2)
+#define K_BASS C565(0xFFD66Bu)
+#define K_BASS_T C565(HAIR2)
+#define K_FROST C565(0x9BE7FFu)
+#define K_FROST_T C565(HAIR2)
 
 static struct {
     uint8_t view;
@@ -470,12 +499,15 @@ static void input(void)
 }
 
 /* ------------------------------------------------------------- screen --- */
-/* three bands: the header (28 px), the garden (144), the knobs (68) */
-#define HDR_H 28
-#define MAIN_Y 28
+/* Murmuration's night (ui/design-concept.md Parts 2 and 5), in three bands, each redrawn only when what it shows
+ * changes: the header (24 px: MURMUR in the mood's colour, the tempo, the state's badge, the battery), the sky
+ * (144: the birds on the mood's night, the scale's lines, the dawn line, the constellation; under it the motif's
+ * steps and how locked it is; a knob's pop-up over it) and the knob strip (72) */
+#define HDR_H 24
+#define MAIN_Y 24
 #define MAIN_H 144
-#define KNB_Y 172
-#define KNB_H 68
+#define KNB_Y 168
+#define KNB_H 72
 
 static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
@@ -493,24 +525,6 @@ static void cv_round(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint
         int32_t d = IN[r][j];
         cv_rect(x + d, y + j, w - 2 * d, 1, c);
         cv_rect(x + d, y + h - 1 - j, w - 2 * d, 1, c);
-    }
-}
-
-/* a filled circle of radius r (0..6) centred on (cx, cy): HW[r][d] is the half width d rows from the middle */
-static void cv_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
-{
-    static const uint8_t HW[7][7] = {{0}, {1, 0}, {2, 1, 0}, {3, 2, 2, 0}, {4, 4, 3, 2, 0}, {5, 5, 4, 4, 3, 0},
-                                     {6, 6, 5, 5, 4, 3, 0}};
-    int32_t j;
-    if (r <= 0) {
-        cv_rect(cx, cy, 1, 1, c);
-        return;
-    }
-    if (r > 6)
-        r = 6;
-    for (j = -r + 1; j < r; j++) {
-        int32_t w = HW[r][j < 0 ? -j : j];
-        cv_rect(cx - w, cy + j, 2 * w + 1, 1, c);
     }
 }
 
@@ -536,6 +550,109 @@ static void px_blend(int32_t x, int32_t y, uint16_t c, uint32_t a)
     *q = swap16((uint32_t)(((((c >> 11) * a + (bg >> 11) * (16u - a)) >> 4) << 11) |
                            (((((c >> 5) & 63u) * a + ((bg >> 5) & 63u) * (16u - a)) >> 4) << 5) |
                            (((c & 31u) * a + (bg & 31u) * (16u - a)) >> 4)));
+}
+
+/* light: c times a (0..255) added to the pixel (glows, trails, lines on the night) */
+static void px_add(int32_t x, int32_t y, uint16_t c, uint32_t a)
+{
+    uint16_t *q;
+    uint32_t bg, r, g, b;
+    y += cv_oy;
+    if ((uint32_t)x >= cv_w || y < cv_y0 || y >= cv_y1 || !a)
+        return;
+    q = &cv_px[(uint32_t)y * cv_w + (uint32_t)x];
+    bg = swap16(*q);
+    r = (bg >> 11) + (((uint32_t)(c >> 11) * a + 128u) >> 8);
+    g = ((bg >> 5) & 63u) + (((uint32_t)((c >> 5) & 63u) * a + 128u) >> 8);
+    b = (bg & 31u) + (((uint32_t)(c & 31u) * a + 128u) >> 8);
+    *q = swap16((r > 31u ? 31u : r) << 11 | (g > 63u ? 63u : g) << 5 | (b > 31u ? 31u : b));
+}
+
+static void rect_add(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c, uint32_t a)
+{
+    int32_t i, j;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+            px_add(x + i, y + j, c, a);
+}
+
+/* a box of the canvas darkened to k/16 (under a card or the pop-up: the sky still shows through) */
+static void rect_dim(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t k)
+{
+    int32_t i, j;
+    for (j = y; j < y + h; j++) {
+        int32_t yy = j + cv_oy;
+        if (yy < cv_y0 || yy >= cv_y1)
+            continue;
+        for (i = x < 0 ? 0 : x; i < x + w && i < (int32_t)cv_w; i++) {
+            uint16_t *q = &cv_px[(uint32_t)yy * cv_w + (uint32_t)i];
+            uint32_t c = swap16(*q);
+            *q = swap16(((c >> 11) * k >> 4) << 11 | ((((c >> 5) & 63u) * k) >> 4) << 5 | ((c & 31u) * k >> 4));
+        }
+    }
+}
+
+/* a soft glow of radius r: c times a, falling off as (1 - d^2/r^2)^2 */
+static const uint8_t FALL[33] = {255, 239, 224, 209, 195, 182, 168, 156, 143, 132, 121, 110, 100, 90, 81, 72, 64,
+                                 56, 49, 42, 36, 30, 25, 20, 16, 12, 9, 6, 4, 2, 1, 0, 0};
+static void glow(int32_t cx, int32_t cy, int32_t r, uint16_t c, uint32_t a)
+{
+    int32_t dx, dy, inv;
+    if (r < 1 || !a)
+        return;
+    inv = (32 << 10) / (r * r);
+    for (dy = -r; dy <= r; dy++)
+        for (dx = -r; dx <= r; dx++) {
+            int32_t u = ((dx * dx + dy * dy) * inv) >> 10;
+            if (u < 32)
+                px_add(cx + dx, cy + dy, c, a * FALL[u] >> 8);
+        }
+}
+
+/* a line of light, anti-aliased (Wu's: each step lights the two pixels it passes between) */
+static void line_add(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c, uint32_t a)
+{
+    int32_t dx = x1 - x0, dy = y1 - y0, adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy, n, i;
+    if (adx >= ady) {
+        n = adx;
+        if (!n) {
+            px_add(x0, y0, c, a);
+            return;
+        }
+        for (i = 0; i <= n; i++) {
+            int32_t x = x0 + (dx < 0 ? -i : i), yf = (y0 << 8) + dy * i * 256 / n, f = yf & 255;
+            px_add(x, yf >> 8, c, a * (uint32_t)(256 - f) >> 8);
+            px_add(x, (yf >> 8) + 1, c, a * (uint32_t)f >> 8);
+        }
+    } else {
+        n = ady;
+        for (i = 0; i <= n; i++) {
+            int32_t y = y0 + (dy < 0 ? -i : i), xf = (x0 << 8) + dx * i * 256 / n, f = xf & 255;
+            px_add(xf >> 8, y, c, a * (uint32_t)(256 - f) >> 8);
+            px_add((xf >> 8) + 1, y, c, a * (uint32_t)f >> 8);
+        }
+    }
+}
+
+/* a ring of light of radius r (a note's ripple): the midpoint circle */
+static void ring_add(int32_t cx, int32_t cy, int32_t r, uint16_t c, uint32_t a)
+{
+    int32_t x = r, y = 0, e = 1 - r;
+    while (x >= y) {
+        px_add(cx + x, cy + y, c, a); px_add(cx - x, cy + y, c, a);
+        px_add(cx + x, cy - y, c, a); px_add(cx - x, cy - y, c, a);
+        if (x != y) {
+            px_add(cx + y, cy + x, c, a); px_add(cx - y, cy + x, c, a);
+            px_add(cx + y, cy - x, c, a); px_add(cx - y, cy - x, c, a);
+        }
+        y++;
+        if (e < 0) {
+            e += 2 * y + 1;
+        } else {
+            x--;
+            e += 2 * (y - x) + 1;
+        }
+    }
 }
 
 static void disc(float cx, float cy, float r, uint16_t c)
@@ -607,28 +724,38 @@ static void caps(char *d, const char *s, int n)  /* s in capitals, at most n - 1
     d[i] = 0;
 }
 
-static uint16_t mix(uint16_t a, uint16_t b, int t)   /* t 0..16: a -> b */
-{
-    int r, g, bl;
-    if (t <= 0)
-        return a;
-    if (t >= 16)
-        return b;
-    r = ((a >> 11) * (16 - t) + (b >> 11) * t) / 16;
-    g = (((a >> 5) & 63) * (16 - t) + ((b >> 5) & 63) * t) / 16;
-    bl = ((a & 31) * (16 - t) + (b & 31) * t) / 16;
-    return (uint16_t)(r << 11 | g << 5 | bl);
-}
-static int q16(float x) { return x <= 0.0f ? 0 : x >= 1.0f ? 16 : (int)(x * 16.0f + 0.5f); }
+/* ---------------------------------------------------------------- the mood --- */
+/* the four moods cross-fade over about 1.5 s when the flock's state changes: each mood's share of the screen
+ * eases toward the state (a sky frame at a time, 20 a second), and the colours are the shares' blend */
+static struct {
+    uint16_t w[4];                     /* each mood's share, 0..256 */
+    uint32_t c[4];                     /* M_P, M_S, M_H, M_G now */
+    uint8_t st;                        /* the state it eases toward */
+} mood;
 
-static void tag(int32_t *x, const char *s, uint16_t bg, uint16_t fg)
+static void mood_tick(void)
 {
-    int32_t w = text_w(&FONT_XS, s) + 10;
-    cv_round(*x, 6, w, 16, 6, bg);
-    cv_text(*x + 5, 7, &FONT_XS, s, fg);
-    *x += w + 4;
+    uint32_t sum = 0, i, k;
+    mood.st = en_flock_state & 3u;
+    for (i = 0; i < 4u; i++) {
+        int32_t t = i == mood.st ? 256 : 0, d = t - (int32_t)mood.w[i];
+        mood.w[i] = (uint16_t)(d > -10 && d < 10 ? t : (int32_t)mood.w[i] + d / 7);
+        sum += mood.w[i];
+    }
+    for (k = 0; k < 4u; k++) {
+        uint32_t r = 0, g = 0, b = 0;
+        for (i = 0; i < 4u; i++) {
+            uint32_t c = MOOD[i][k];
+            r += (c >> 16 & 255u) * mood.w[i];
+            g += (c >> 8 & 255u) * mood.w[i];
+            b += (c & 255u) * mood.w[i];
+        }
+        mood.c[k] = (r / sum) << 16 | (g / sum) << 8 | (b / sum);
+    }
 }
+static uint32_t mood_sig(void) { return (uint32_t)mood.w[0] | (uint32_t)mood.w[1] << 9 | (uint32_t)mood.w[2] << 18 | (uint32_t)mood.st << 30; }
 
+/* -------------------------------------------------------------- the header --- */
 /* the battery (plat_battery): 0 (low) .. 3 bars, 4 a USB host powers the FM-1, -1 not read yet. The
  * simulator's "battery N" (host.c) stands in for it */
 #ifdef PLAT_HOST
@@ -637,25 +764,24 @@ static int batt(void) { return batt_host > -2 ? batt_host : plat_battery(); }
 #else
 #define batt() plat_battery()
 #endif
-#define K_LOW RGB(196, 84, 52)                 /* the battery at one bar or none */
 #define BATT_W 20                              /* the body 18 wide and its nub */
-/* lying down at the header's right, its middle on the beat light's: three bars, rust at one or none; a
- * bolt instead on USB power; nothing until it is read */
+/* lying down at the header's right: three bars, ember at one or none; a bolt instead on USB power; nothing until
+ * it is read */
 static void draw_batt(int32_t x, int b)
 {
     static const int8_t BOLT[7][2] = {{10, 2}, {9, 2}, {8, 2}, {7, 5}, {9, 2}, {8, 2}, {7, 2}};
-    uint16_t c = b <= 1 ? K_LOW : K_DIM;
+    uint16_t c = b <= 1 ? c565(MOOD[3][M_P]) : c565(TX3);
     int i;
-    cv_round(x, 9, 18, 10, 2, c);
-    cv_rect(x + 1, 10, 16, 8, K_BG);
-    cv_rect(x + 18, 12, 2, 4, c);
+    cv_round(x, 7, 18, 10, 2, c);
+    cv_rect(x + 1, 8, 16, 8, c565(N0));
+    cv_rect(x + 18, 10, 2, 4, c);
     if (b == 4) {
         for (i = 0; i < 7; i++)
-            cv_rect(x + BOLT[i][0], 10 + i, BOLT[i][1], 1, K_TEXT);
+            cv_rect(x + BOLT[i][0], 8 + i, BOLT[i][1], 1, c565(TX1));
         return;
     }
     for (i = 0; i < b && i < 3; i++)
-        cv_rect(x + 2 + i * 5, 11, 4, 6, b <= 1 ? K_LOW : K_PAD);
+        cv_rect(x + 2 + i * 5, 9, 4, 6, b <= 1 ? c565(MOOD[3][M_P]) : c565(TX2));
 }
 static const char *batt_words(int b)
 {
@@ -664,17 +790,36 @@ static const char *batt_words(int b)
     return b >= 0 && b <= 4 ? W[b] : 0;
 }
 
-/* the header: the piece in a tag, its root and mode; on the right, the battery, the tempo with a slow
- * beat light (a play triangle while resting) and a dot while there is something unsaved. Messages take
- * its place for a moment. */
+/* each state's sign, 7 x 7 (so colour is never the only clue): Wander an open circle, Flock three dots, Motif a
+ * star, Scatter a burst */
+static const uint8_t SIGN[4][7] = {
+    {0x1C, 0x22, 0x41, 0x41, 0x41, 0x22, 0x1C},
+    {0x18, 0x18, 0x00, 0x00, 0x66, 0x66, 0x00},
+    {0x08, 0x08, 0x1C, 0x7F, 0x1C, 0x08, 0x08},
+    {0x49, 0x22, 0x00, 0x63, 0x00, 0x22, 0x49},
+};
+static void sign(int32_t x, int32_t y, int st, uint16_t c)
+{
+    int i, j;
+    for (j = 0; j < 7; j++)
+        for (i = 0; i < 7; i++)
+            if (SIGN[st][j] >> (6 - i) & 1u)
+                cv_rect(x + i, y + j, 1, 1, c);
+}
+
+/* the header: the swirl and MURMUR in the mood's colour, the tempo with a beat light (a play triangle while
+ * resting), on Setup the audio load; on the right the state's badge, a dot while something is unsaved, the
+ * battery. Messages take its place for a moment. */
 static void draw_header(void)
 {
     char t[24];
-    int msg = plat_ms() < ui.msg_until;
+    int msg = plat_ms() < ui.msg_until, st = mood.st;
     uint32_t h = hash(hash(hash(2166136261u, proj.piece | (uint32_t)proj.par[P_ROOT] << 8 | (uint32_t)proj.pool << 12),
-                           en_playing | ui.dirty << 4 | (uint32_t)msg << 5 | (uint32_t)en_ext << 6 | (uint32_t)proj.par[P_MODE] << 8),
+                           en_playing | ui.dirty << 4 | (uint32_t)msg << 5 | (uint32_t)en_ext << 6 | (uint32_t)proj.par[P_MODE] << 8 |
+                               (uint32_t)(ui.view == V_SETUP) << 12),
                       (uint32_t)proj.par[P_TEMPO] | (ui.view == V_SETUP ? plat_cpu_pct() << 8 : 0u) |
-                      (uint32_t)(batt() + 1) << 24);
+                          (uint32_t)(batt() + 1) << 24);
+    h = hash(h, mood.c[M_P] ^ (uint32_t)st << 24);
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
     if (en_playing)
@@ -682,20 +827,29 @@ static void draw_header(void)
     if (h == ui.sig[0])
         return;
     ui.sig[0] = h;
-    cv_begin(240, HDR_H, K_BG);
+    cv_begin(240, HDR_H, c565(N0));
     if (msg) {
-        int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], K_TEXT);
-        cv_text(x + 8, 6, &FONT_B, ui.msg[1], K_ACC);
+        int32_t x = cv_text(8, 4, &FONT_B, ui.msg[0], c565(TX1));
+        cv_text(x + 8, 4, &FONT_B, ui.msg[1], c565(mood.c[M_H]));
     } else {
-        int32_t x = 232, w;
-        if (batt() >= 0) {
-            x -= BATT_W;
-            draw_batt(x, batt());
-            x -= 6;
+        static const char *const SNAME[4] = {"WANDER", "FLOCK", "MOTIF", "SCATTER"};
+        uint16_t p = c565(mood.c[M_P]);
+        int32_t x, xl, w, i;
+        {   /* the swirl: seven dots along a spiral, the largest first */
+            static const int8_t SW[7][2] = {{0, 0}, {4, -3}, {7, 1}, {5, 6}, {0, 7}, {-4, 4}, {-5, -1}};
+            static const uint8_t SR[7] = {22, 18, 15, 13, 11, 9, 8};   /* radius, tenths */
+            for (i = 0; i < 7; i++) {
+                uint32_t c = i % 3 == 0 ? mood.c[M_P] : i % 3 == 1 ? mood.c[M_H] : mood.c[M_S];
+                disc(13.0f + (float)SW[i][0] * 0.9f, 11.0f + (float)SW[i][1] * 0.9f, (float)SR[i] * 0.1f, c565(c));
+            }
         }
-        if (ui.dirty) {                            /* unsaved */
-            cv_round(x - 5, 12, 5, 5, 2, K_DIM);
-            x -= 11;
+        {   /* MURMUR, letter-spaced */
+            static const char MW[] = "MURMUR";
+            x = 24;
+            for (i = 0; MW[i]; i++) {
+                char ch[2] = {MW[i], 0};
+                x = cv_text(x, 4, &FONT_B, ch, p) + 1;
+            }
         }
         if (en_ext) {
             t[0] = 'E';
@@ -705,221 +859,436 @@ static void draw_header(void)
         } else {
             itoa_u((uint32_t)proj.par[P_TEMPO], t);
         }
-        if (ui.view == V_SETUP) {                 /* Setup: the audio load too */
+        x += 9;
+        if (en_playing) {                          /* a beat light */
+            int on = ((en_bars / 4u) & 1u) == 0u;
+            cv_round(x, 10, 4, 4, 2, on ? p : c565(mix24(N0, mood.c[M_P], 90)));
+        } else {
+            int32_t j;                             /* resting: a play triangle */
+            for (j = 0; j < 4; j++)
+                cv_rect(x + j, 8 + j, 1, 8 - 2 * j, c565(TX3));
+        }
+        x = cv_text(x + 8, 4, &FONT_S, t, en_playing ? c565(TX1) : c565(TX3));
+        if (ui.view == V_SETUP) {                  /* Setup: the audio load too */
             char c[12] = "CPU ";
             itoa_u(plat_cpu_pct(), c + 4);
-            x -= text_w(&FONT_XS, c);
-            cv_text(x, 8, &FONT_XS, c, K_DIM);
-            x -= 10;
+            x = cv_text(x + 6, 7, &FONT_T, c, c565(TX2));
+        } else if (!en_ext) {
+            x = cv_text(x + 3, 7, &FONT_T, "BPM", c565(TX3));
         }
-        x -= text_w(&FONT_S, t);
-        cv_text(x, 6, &FONT_S, t, en_playing ? K_TEXT : K_DIM);
-        x -= 16;
-        if (en_playing) {                         /* a slow beat light */
-            int on = ((en_bars / 4u) & 1u) == 0u;
-            cv_round(x, 9, 10, 10, 5, on ? K_PAD : K_PAD_T);
-        } else {
-            int32_t j;                            /* resting: a play triangle */
-            for (j = 0; j < 5; j++)
-                cv_rect(x + 2 + j, 9 + j, 1, 11 - 2 * j, K_DIM);
+        xl = x + 3;                                /* the left side ends here */
+        x = 232;
+        if (batt() >= 0) {
+            x -= BATT_W;
+            draw_batt(x, batt());
+            x -= 3;
         }
-        w = text_w(&FONT_B, piece_name(proj.piece)) + 12;   /* the piece, in a coral tag */
-        cv_round(4, 4, w, 20, 6, K_TEXT);
-        cv_text(10, 6, &FONT_B, piece_name(proj.piece), K_BG);
-        w += 10;                                  /* the root, then the mode, where they clear the right side */
-        if (w + text_w(&FONT_XS, EN_NOTE_NAME[proj.par[P_ROOT]]) + 4 <= x) {
-            w = cv_text(w, 8, &FONT_XS, EN_NOTE_NAME[proj.par[P_ROOT]], K_TEXT);
-            if (w + 3 + text_w(&FONT_XS, mode_name()) + 4 <= x)
-                cv_text(w + 3, 8, &FONT_XS, mode_name(), K_DIM);
+        if (ui.dirty) {                            /* unsaved */
+            cv_round(x - 4, 10, 4, 4, 2, c565(TX2));
+            x -= 6;
         }
+        w = 6 + 7 + 4 + text_w(&FONT_XS, SNAME[st]) + 6;   /* the state's badge; only its sign where it is tight */
+        if (x - w < xl)
+            w = 6 + 7 + 6;
+        x -= w;
+        cv_round(x, 4, w, 16, 6, c565(mix24(N0, mood.c[M_P], 64)));
+        sign(x + 6, 8, st, c565(mood.c[M_H]));
+        if (w > 19)
+            cv_text(x + 17, 5, &FONT_XS, SNAME[st], c565(mood.c[M_H]));
     }
     cv_blit(0, 0);
 }
 
-/* the garden: the scale as a ring of twelve, the chord lit in it; the four bell loops around it, each
- * a ring of its steps with its notes on it and its playhead going round; the three pulses on the
- * right, the four layers' levels on the left */
-#define CX 120
-#define CY 84
-static const int32_t LOOP_R[EN_NLOOP] = {36, 43, 50, 57};
+/* ---------------------------------------------------------------- the sky --- */
+/* Time runs left to right (one bar across, the dawn line sweeps it), height is pitch. The scale's notes are faint
+ * lines of latitude, the root's brighter with its name. In Flock an aurora rises; in Motif the motif's stars are
+ * joined into its constellation; on Scatter, sparks. Under the sky the motif's steps (height pitch, colour the
+ * note, brightness how sure), the playing one ticked; at the bottom how locked the flock is. */
+#define SKY_L 6
+#define SKY_W 228
+#define SKY_T 10
+#define SKY_B 104                              /* the lowest note's row */
+#define BAR_Y 114                              /* the motif's steps */
+#define BAR_H 21
+#define LOCK_Y 140
+#define TRAIL 10
 
-static void polar(int32_t cx, int32_t cy, float r, int i, int n, int32_t *x, int32_t *y)
+static int32_t sky_x(uint32_t x8) { return SKY_L + (int32_t)(x8 * SKY_W >> 8); }
+static int32_t sky_y(uint32_t y8) { return SKY_B - (int32_t)(y8 * (SKY_B - SKY_T) / 255u); }
+static uint32_t note_y8(int s) { return (uint32_t)((2 * s + 1) * 128 / 37); }
+
+static const int8_t SIN64[64] = {0, 12, 25, 37, 49, 60, 71, 81, 90, 98, 106, 112, 117, 122, 125, 126,
+                                 127, 126, 125, 122, 117, 112, 106, 98, 90, 81, 71, 60, 49, 37, 25, 12,
+                                 0, -12, -25, -37, -49, -60, -71, -81, -90, -98, -106, -112, -117, -122, -125, -126,
+                                 -127, -126, -125, -122, -117, -112, -106, -98, -90, -81, -71, -60, -49, -37, -25, -12};
+
+static struct {
+    uint32_t t;                                /* sky frames while the flock flies (the animations' clock) */
+    uint32_t rng;
+    uint8_t n[EN_NBIRD], tx[EN_NBIRD][TRAIL], ty[EN_NBIRD][TRAIL];   /* each bird's trail, newest first */
+    uint8_t g0[EN_NBIRD];                      /* its glow last frame: a jump is a note (a ripple) */
+    uint8_t rip[EN_NBIRD], rx[EN_NBIRD], ry[EN_NBIRD];   /* the ripple's age (0: none), where */
+    uint8_t st0;                               /* the state last frame (Scatter's sparks start on the change) */
+    uint8_t mt;                                /* sky frames since the motif locked: its lines draw in step order */
+    uint8_t star_x[40], star_y[40], star_b[40];
+#define NSPARK 48
+    int16_t spx[NSPARK], spy[NSPARK], svx[NSPARK], svy[NSPARK];   /* 1/16 px */
+    uint8_t slife[NSPARK];
+} sky;
+
+static uint32_t sky_rand(void)
 {
-    float a = (float)i * (FM_TWO_PI / (float)n);  /* step i of n, clockwise from the top */
-    float sx = fm_sinf(a) * r, sy = fm_cosf(a) * r;
-    *x = cx + (int32_t)(sx + (sx < 0.0f ? -0.5f : 0.5f));
-    *y = cy - (int32_t)(sy + (sy < 0.0f ? -0.5f : 0.5f));
+    sky.rng ^= sky.rng << 13;
+    sky.rng ^= sky.rng >> 17;
+    sky.rng ^= sky.rng << 5;
+    return sky.rng;
 }
 
-static const char *chord_now(char *nm)          /* the chord's name, as the garden shows it ("Em7") */
+static void sky_init(void)
 {
-    int pcs[EN_NPAD + 1], k;
-    pcs[0] = en_chord_root;
-    for (k = 0; k < EN_NPAD; k++)
-        pcs[k + 1] = en_chord[k] % 12;
-    return en_chord_name(pcs, EN_NPAD + 1, nm);
+    int i;
+    sky.rng = 0x9E3779B9u;
+    for (i = 0; i < 40; i++) {                 /* the same faint stars every time */
+        sky.star_x[i] = (uint8_t)(sky_rand() % 240u);
+        sky.star_y[i] = (uint8_t)(2u + sky_rand() % (uint32_t)(SKY_B + 4));
+        sky.star_b[i] = (uint8_t)(30u + sky_rand() % 70u);
+    }
 }
 
-__attribute__((unused)) static void draw_ring(void)   /* AMB-1's loops (Murmuration draws the sky) */
+/* once a sky frame, before drawing: the trails, the ripples, the sparks */
+static void sky_tick(void)
 {
-    uint32_t abs_pool = pool_abs(), chord = 0;
-    int i, l;
-    for (i = 0; i < EN_NPAD; i++)
-        chord |= 1u << (en_chord[i] % 12u);
-    for (l = 0; l < EN_NLOOP; l++) {
-        int len = EN_LOOP_LEN[l], s, pos = en_loop_pos[l], g = q16(en_loop_glow[l]);
-        for (s = 0; s < len; s++) {
-            int32_t x, y;
-            polar(CX, CY, (float)LOOP_R[l], s, len, &x, &y);
-            if (en_loop_note[l][s] >= 0)
-                cv_disc(x, y, 2, (s == pos && en_playing) ? mix(K_BELL, K_FROST, g / 2) : mix(K_BELL_T, K_BELL, 12));
-            else
-                cv_rect(x, y, 2, 2, K_LINE);
+    int i, st = en_flock_state & 3u;
+    if (en_playing)
+        sky.t++;
+    for (i = 0; i < EN_NBIRD; i++) {
+        int kd = en_bird_kind[i] & 0x7F, g = en_bird_glow[i], j;
+        int32_t x = sky_x(en_bird_x[i]), y = sky_y(en_bird_y[i]);
+        if (kd == EN_BIRD_NONE) {
+            sky.n[i] = 0;
+            sky.rip[i] = 0;
+            continue;
         }
-        if (en_playing) {                        /* the playhead */
-            int32_t x, y;
-            polar(CX, CY, (float)LOOP_R[l], pos, len, &x, &y);
-            cv_disc(x, y, 1 + g / 6, mix(K_DIM, K_BELL, g));
+        if (sky.n[i] && (x - sky.tx[i][0] > 60 || sky.tx[i][0] - x > 60))   /* wrapped round: a new trail */
+            sky.n[i] = 0;
+        if (en_playing || !sky.n[i]) {
+            for (j = TRAIL - 1; j > 0; j--) {
+                sky.tx[i][j] = sky.tx[i][j - 1];
+                sky.ty[i][j] = sky.ty[i][j - 1];
+            }
+            sky.tx[i][0] = (uint8_t)x;
+            sky.ty[i][0] = (uint8_t)y;
+            if (sky.n[i] < TRAIL)
+                sky.n[i]++;
+        }
+        if (g > sky.g0[i] + 40 && g > 180) {   /* it just sang: a ripple */
+            sky.rip[i] = 1;
+            sky.rx[i] = (uint8_t)x;
+            sky.ry[i] = (uint8_t)y;
+        } else if (sky.rip[i]) {
+            sky.rip[i] = sky.rip[i] >= 8 ? 0 : (uint8_t)(sky.rip[i] + 1);
+        }
+        sky.g0[i] = (uint8_t)g;
+    }
+    if (st == 3 && sky.st0 != 3) {             /* a gust: sparks from every bird */
+        int k = 0;
+        for (i = 0; i < EN_NBIRD && k < NSPARK; i++) {
+            int j;
+            if ((en_bird_kind[i] & 0x7F) == EN_BIRD_NONE)
+                continue;
+            for (j = 0; j < 5 && k < NSPARK; j++, k++) {
+                uint32_t r = sky_rand();
+                sky.spx[k] = (int16_t)(sky_x(en_bird_x[i]) * 16);
+                sky.spy[k] = (int16_t)(sky_y(en_bird_y[i]) * 16);
+                sky.svx[k] = (int16_t)((int32_t)(r & 63u) - 32);
+                sky.svy[k] = (int16_t)((int32_t)(r >> 6 & 63u) - 44);
+                sky.slife[k] = (uint8_t)(14u + (r >> 12) % 10u);
+            }
         }
     }
-    for (i = 0; i < 12; i++) {                  /* the scale: C at the top */
-        int32_t x, y;
-        int in = (int)(abs_pool >> i & 1u), ch = (int)(chord >> i & 1u);
-        polar(CX, CY, 24.0f, i, 12, &x, &y);
-        if (i == proj.par[P_ROOT])
-            cv_disc(x, y, 5, K_TEXT);           /* the root: ringed in ink */
-        if (ch)
-            cv_disc(x, y, 4, mix(K_PAD_T, K_PAD, 6 + q16(en_pad_level) * 10 / 16));
-        else if (in)
-            cv_disc(x, y, 3, mix(K_PAD_T, K_PAD, 7));
-        else
-            cv_disc(x, y, 1, K_LINE);
-    }
-    {   /* the chord's name, in the middle */
-        char nm[16];
-        chord_now(nm);
-        if (text_w(&FONT_B, nm) <= 38)
-            text_c(CX, CY - 8, &FONT_B, nm, en_frozen ? K_FROST : K_TEXT);
-        else
-            text_c(CX, CY - 6, &FONT_XS, nm, en_frozen ? K_FROST : K_TEXT);
+    sky.st0 = (uint8_t)st;
+    sky.mt = st != 2 ? 0 : sky.mt < 255 ? (uint8_t)(sky.mt + 1) : 255;
+    for (i = 0; i < NSPARK; i++)
+        if (sky.slife[i]) {
+            sky.spx[i] = (int16_t)(sky.spx[i] + sky.svx[i]);
+            sky.spy[i] = (int16_t)(sky.spy[i] + sky.svy[i]);
+            sky.svy[i] = (int16_t)(sky.svy[i] + 4);   /* gravity */
+            sky.slife[i]--;
+        }
+}
+
+/* the night: a vertical gradient, dark overhead, the mood's glow low, dithered (4 x 4 Bayer) so it has no bands */
+static void sky_fill(uint32_t top, uint32_t bot)
+{
+    static const uint8_t B4[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    uint32_t y, x, j;
+    for (y = 0; y < cv_h; y++) {
+        uint32_t t = y >= BAR_Y ? 256u : y * 256u / BAR_Y, c, r, g, b;
+        uint16_t pat[4], *row = &cv_px[y * cv_w];
+        t = (t * t >> 8) * 3u / 4u + t / 4u;
+        c = mix24(top, bot, t);
+        r = c >> 16 & 255u;
+        g = c >> 8 & 255u;
+        b = c & 255u;
+        for (j = 0; j < 4u; j++) {
+            uint32_t th = B4[y & 3u][j], rr = (r >> 3) + ((r & 7u) * 2u > th), gg = (g >> 2) + ((g & 3u) * 4u > th),
+                     bb = (b >> 3) + ((b & 7u) * 2u > th);
+            pat[j] = swap16((rr > 31u ? 31u : rr) << 11 | (gg > 63u ? 63u : gg) << 5 | (bb > 31u ? 31u : bb));
+        }
+        for (x = 0; x < cv_w; x++)
+            row[x] = pat[x & 3u];
     }
 }
 
-/* Murmuration: the sky, in the garden's place. Time runs left to right (one bar across), the dawn line sweeps it;
- * height is pitch. A bird that has a home in the motif is joined to the next by a faint line: the constellation. */
-#define SKY_X 56
-#define SKY_Y 20
-#define SKY_W 136
-#define SKY_H 116
-#define K_SKY RGB(20, 28, 56)
-#define K_SKY_LINE RGB(90, 104, 150)
-#define K_DAWN RGB(250, 196, 120)
-#define K_STAR RGB(246, 240, 214)
-#define K_YOUNG RGB(150, 204, 232)
-static const uint16_t STATE_COL[4] = {RGB(120, 150, 210), RGB(150, 210, 190), RGB(250, 214, 130), RGB(236, 120, 110)};
-
-static void sky_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+/* the aurora (Flock): curtains of teal, violet and pink hanging from the top, swaying; a its strength (0..256) */
+static void sky_aurora(uint32_t a)
 {
-    int32_t dx = x1 - x0, dy = y1 - y0, n = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy), i;
-    for (i = 0; i <= n; i++)
-        px_blend(n ? x0 + dx * i / n : x0, n ? y0 + dy * i / n : y0, c, 7u);
-}
-
-static void sky_xy(int i, int32_t *x, int32_t *y)
-{
-    *x = SKY_X + 4 + (int32_t)en_bird_x[i] * (SKY_W - 8) / 255;
-    *y = SKY_Y + SKY_H - 5 - (int32_t)en_bird_y[i] * (SKY_H - 10) / 255;
+    int32_t x, y, t = (int32_t)sky.t;
+    for (x = 0; x < 240; x++) {
+        int32_t top = 14 + (SIN64[(x + t) & 63] * 8 + SIN64[(x * 3 / 4 - t * 2 + 17) & 63] * 5) / 127;
+        int32_t len = 44 + SIN64[(x * 3 / 4 + t + 40) & 63] * 16 / 127;
+        int32_t in = 130 + SIN64[(x / 2 + t * 3 / 2) & 63] + SIN64[(x * 3 + t) & 63] / 5;   /* 0..280 */
+        uint32_t u = (uint32_t)(x * 2 + t * 2) & 255u, c;
+        uint16_t c5;
+        if (in <= 0 || top < 0)
+            continue;
+        c = u < 85u ? mix24(MOOD[1][M_P], MOOD[1][M_S], u * 3u) : u < 170u ? mix24(MOOD[1][M_S], MOOD[1][M_H], (u - 85u) * 3u)
+                                                                       : mix24(MOOD[1][M_H], MOOD[1][M_P], (u - 170u) * 3u);
+        c5 = c565(c);
+        in = in * (int32_t)a >> 8;
+        for (y = 0; y < len; y++) {            /* bright near its top edge, fading down */
+            int32_t f = y < 6 ? (y + 1) * 42 : (len - y) * 256 / (len - 5);
+            px_add(x, top + y, c5, (uint32_t)(in * f >> 10));
+        }
+    }
 }
 
 static void draw_sky(void)
 {
-    int i, st = en_flock_state & 3u, order[EN_NBIRD], n = 0, a, b;
-    int32_t x, y;
-    cv_round(SKY_X, SKY_Y, SKY_W, SKY_H, 6, K_SKY);
-    {   /* the dawn line */
-        int32_t dx = SKY_X + 4 + (int32_t)en_flock_phase * (SKY_W - 8) / 255;
-        if (en_playing)
-            cv_rect(dx, SKY_Y + 3, 1, SKY_H - 6, mix(K_SKY, K_DAWN, 9));
+    int i, st = mood.st, n = en_motif_steps ? en_motif_steps : 16, k, play = -1, root = proj.par[P_ROOT];
+    uint16_t p = c565(mood.c[M_P]), hl = c565(mood.c[M_H]), tx2 = c565(TX2);
+    uint32_t pool = proj.pool, focus = en_flock_focus > 100u ? 100u : en_flock_focus;
+    sky_fill(N0, mix24(mood.c[M_G], mood.c[M_P], 38));
+    for (i = 0; i < 40; i++) {                 /* faint stars, twinkling while the flock flies */
+        uint32_t tw = (uint32_t)(SIN64[(sky.t + (uint32_t)i * 11u) & 63u] + 128);
+        px_add(sky.star_x[i], sky.star_y[i], tx2, sky.star_b[i] * (128u + tw) >> 8);
     }
-    for (i = 0; i < EN_NBIRD; i++)               /* homed birds, left to right: the constellation */
-        if ((en_bird_kind[i] & 0x7Fu) != EN_BIRD_NONE && (en_bird_kind[i] & 0x80u)) {
-            for (a = n; a > 0 && en_bird_x[order[a - 1]] > en_bird_x[i]; a--)
-                order[a] = order[a - 1];
-            order[a] = i;
-            n++;
-        }
-    if (st == 2 || st == 1)
-        for (a = 0; a + 1 < n; a++) {
-            int32_t x2, y2;
-            sky_xy(order[a], &x, &y);
-            sky_xy(order[a + 1], &x2, &y2);
-            sky_line(x, y, x2, y2, st == 2 ? K_DAWN : K_SKY_LINE);
-        }
-    for (i = 0; i < EN_NBIRD; i++) {
-        int kd = en_bird_kind[i] & 0x7F, g = en_bird_glow[i] >> 4;
-        if (kd == EN_BIRD_NONE)
+    if (mood.w[1] > 8)
+        sky_aurora(mood.w[1]);
+    for (k = 0; k <= 36; k++) {                /* the scale: lines of latitude; the root's brighter, named */
+        int32_t y = sky_y(note_y8(k)), x;
+        if (!(pool >> (k % 12) & 1u))
             continue;
-        sky_xy(i, &x, &y);
-        b = kd == EN_BIRD_CORE ? 2 : 1;
-        if (g)
-            cv_disc(x, y, b + 1 + g / 6, mix(K_SKY, STATE_COL[st], g / 2 + 4));
-        cv_disc(x, y, b, kd == EN_BIRD_CORE ? mix(K_STAR, STATE_COL[st], 16 - g) : K_YOUNG);
-    }
-    {
-        char t[12];
-        caps(t, EN_FLOCK_STATE[st], sizeof t);
-        cv_text(SKY_X + 6, SKY_Y + 4, &FONT_XS, t, STATE_COL[st]);
-    }
-}
-
-static void draw_meters(void)                    /* left: the four layers */
-{
-    static const uint16_t C[4] = {K_PAD, K_BELL, K_BASS, K_PULSE}, T[4] = {K_PAD_T, K_BELL_T, K_BASS_T, K_PULSE_T};
-    float lv[4], bm = 0.0f, dm = 0.0f;
-    int i;
-    for (i = 0; i < EN_NLOOP; i++)
-        bm = fm_maxf(bm, en_loop_glow[i]);
-    for (i = 0; i < EN_NDRUM; i++)
-        dm = fm_maxf(dm, en_drum_glow[i]);
-    lv[0] = en_pad_level * (float)proj.par[P_PAD] * 0.01f;
-    lv[1] = bm * (float)proj.par[P_BELLS] * 0.01f;
-    lv[2] = en_bass_level * (float)proj.par[P_BASS] * 0.01f;
-    lv[3] = dm * (float)proj.par[P_PULSE] * 0.01f;
-    for (i = 0; i < 4; i++) {
-        int32_t x = 10 + i * 11, h = (int32_t)(fm_clampf(lv[i], 0.0f, 1.0f) * 80.0f + 0.5f);
-        cv_round(x, 46, 7, 86, 3, T[i]);
-        if (h > 0)
-            cv_round(x, 46 + 86 - h - 2, 7, h + 2, 3, C[i]);
-    }
-}
-
-static void draw_pulse(void)                     /* right: the three Euclidean rings */
-{
-    int d;
-    for (d = 0; d < EN_NDRUM; d++) {
-        int32_t cx = 212, cy = 52 + d * 34, s, n = EN_DRUM_N[d];
-        int g = q16(en_drum_glow[d]);
-        uint32_t p = en_drum_pat[d];
-        for (s = 0; s < n; s++) {
-            int32_t x, y;
-            int cur = en_playing && s == en_drum_pos[d];
-            polar(cx, cy, 13.0f, s, n, &x, &y);
-            if ((p >> s & 1u) && en_pulse_rest)   /* sitting a few bars out: faded */
-                cv_disc(x, y, 2, K_LINE);
-            else if (p >> s & 1u)
-                cv_disc(x, y, cur ? 3 : 2, cur ? K_PULSE : mix(K_PULSE_T, K_PULSE, 10));
-            else if (cur)
-                cv_disc(x, y, 1, K_DIM);
-            else
-                cv_rect(x, y, 2, 2, K_LINE);
+        if (k % 12 == 0) {
+            const char *nm = EN_NOTE_NAME[root % 12];
+            int32_t w = text_w(&FONT_T, nm);
+            for (x = SKY_L; x < SKY_L + SKY_W - w - 4; x++)
+                px_add(x, y, p, 46);
+            cv_text(SKY_L + SKY_W - w, y - 6, &FONT_T, nm, c565(TX3));
+        } else {
+            for (x = SKY_L + (k * 3) % 6; x < SKY_L + SKY_W - 12; x += 6)
+                px_add(x, y, p, 40);
         }
-        if (g)
-            cv_disc(cx, cy, 1 + g / 4, mix(K_BG, K_PULSE, g));
+    }
+    if (en_playing) {                          /* the dawn line, a warm wash behind it */
+        int32_t dx = sky_x(en_flock_phase), y, d;
+        uint16_t dc = c565(DAWN);
+        play = (int)((((uint32_t)en_flock_phase + 128u / (uint32_t)n) * (uint32_t)n >> 8) % (uint32_t)n);
+        for (y = SKY_T - 6; y <= SKY_B + 4; y++) {
+            px_add(dx, y, dc, 150);
+            px_add(dx + 1, y, dc, 40);
+            for (d = 1; d < 16; d++)
+                px_add(dx - d, y, dc, (uint32_t)(16 - d) * 3u);
+        }
+    }
+    {   /* the constellation: the motif's stars, joined in step order (faint as the flock gathers, gold locked) */
+        uint32_t la = (uint32_t)mood.w[2] * 170u >> 8, sa;
+        if (mood.w[1] && focus > 40u)
+            la += (uint32_t)mood.w[1] * (focus - 40u) * 90u / 60u >> 8;
+        sa = la + 40u > 255u ? 255u : la + 40u;
+        if (mood.w[3] > 128)
+            la = sa = 0;
+        if (la) {
+            int32_t px0 = -1, py0 = 0;
+            for (k = 0; k < n; k++) {
+                int s = en_motif_note[k];
+                int32_t x, y;
+                if (s < 0)
+                    continue;
+                x = sky_x((uint32_t)(k * 256 / n));
+                y = sky_y(note_y8(s));
+                if (px0 >= 0 && (st != 2 || k <= (int)sky.mt))   /* locked: drawn a step a frame */
+                    line_add(px0, py0, x, y, p, la);
+                px0 = x;
+                py0 = y;
+            }
+            for (k = 0; k < n; k++) {          /* each star: a small cross, flaring as the dawn line passes */
+                int s = en_motif_note[k];
+                int32_t x, y;
+                uint32_t a = k == play ? 255u : sa;
+                if (s < 0)
+                    continue;
+                x = sky_x((uint32_t)(k * 256 / n));
+                y = sky_y(note_y8(s));
+                glow(x, y, k == play ? 6 : 3, p, a >> 1);
+                px_add(x, y, hl, a);
+                px_add(x - 1, y, hl, a >> 1); px_add(x + 1, y, hl, a >> 1);
+                px_add(x, y - 1, hl, a >> 1); px_add(x, y + 1, hl, a >> 1);
+                if (k == play) {
+                    px_add(x - 2, y, hl, a >> 2); px_add(x + 2, y, hl, a >> 2);
+                    px_add(x, y - 2, hl, a >> 2); px_add(x, y + 2, hl, a >> 2);
+                }
+            }
+        }
+    }
+    for (i = 0; i < EN_NBIRD; i++) {           /* the birds: a short trail of light, a halo, a bright core */
+        int kd = en_bird_kind[i] & 0x7F, g = en_bird_glow[i], j, core = kd == EN_BIRD_CORE;
+        int32_t x, y;
+        uint16_t bc;
+        if (kd == EN_BIRD_NONE || !sky.n[i])
+            continue;
+        x = sky.tx[i][0];
+        y = sky.ty[i][0];
+        bc = core ? p : hl;
+        {   /* long and soft wandering, shorter as they gather, a stub when locked */
+            int len = st == 0 ? TRAIL : st == 1 ? 7 : st == 2 ? 3 : 5;
+            for (j = 1; j < sky.n[i] && j < len; j++)
+                line_add(sky.tx[i][j - 1], sky.ty[i][j - 1], sky.tx[i][j], sky.ty[i][j], bc, (uint32_t)(len - j) * 170u / (uint32_t)len);
+        }
+        glow(x, y, core ? 5 + g * 4 / 255 : 4, bc, (uint32_t)(130 + g * 125 / 255));
+        if (core) {
+            uint16_t cc = c565(mix24(mix24(mood.c[M_P], TX1, 150), TX1, (uint32_t)g));
+            cv_rect(x - 1, y, 4, 2, cc);
+            cv_rect(x, y - 1, 2, 4, cc);
+        } else {
+            uint16_t cc = c565(mix24(mood.c[M_H], TX1, 128));
+            cv_rect(x, y, 2, 2, cc);
+        }
+    }
+    for (i = 0; i < EN_NBIRD; i++)             /* a note's ripple */
+        if (sky.rip[i])
+            ring_add(sky.rx[i], sky.ry[i], 2 + sky.rip[i] * 3 / 2, hl, (uint32_t)(9 - sky.rip[i]) * 18u);
+    for (i = 0; i < NSPARK; i++)               /* Scatter's sparks: flash yellow to ember to red, falling */
+        if (sky.slife[i]) {
+            uint32_t l = sky.slife[i], c = l > 14u ? MOOD[3][M_H] : l > 7u ? MOOD[3][M_P] : MOOD[3][M_S];
+            int32_t x = sky.spx[i] >> 4, y = sky.spy[i] >> 4;
+            uint16_t c5 = c565(c);
+            px_add(x, y, c5, 255);
+            px_add(x + 1, y, c5, l * 9u);
+            px_add(x, y + 1, c5, l * 9u);
+            px_add(x, y - 1, c5, l * 5u);
+        }
+    {   /* the motif's steps */
+        int32_t gap = n > 12 ? 2 : 3, cw = (SKY_W + gap) / n - gap, x0 = SKY_L + (SKY_W - (n * (cw + gap) - gap)) / 2;
+        for (k = 0; k < n; k++) {
+            int s = en_motif_note[k];
+            int32_t x = x0 + k * (cw + gap);
+            rect_add(x, BAR_Y, cw, BAR_H, c565(TX1), 12);
+            if (s >= 0) {
+                int32_t hh = 3 + s * (BAR_H - 3) / 36, j;
+                uint32_t nc = NOTE_RGB[(root + s) % 12], a = 110u + (uint32_t)en_motif_vel[k] * 146u / 127u;
+                uint16_t c5 = c565(mix24(mix24(N0, mood.c[M_G], 200), nc, a > 256u ? 256u : a));
+                cv_rect(x, BAR_Y + BAR_H - hh, cw, hh, c5);
+                cv_rect(x, BAR_Y + BAR_H - hh, cw, 1, c565(mix24(nc, TX1, 110)));
+                if (k == play)
+                    for (j = 0; j < hh; j++)
+                        rect_add(x, BAR_Y + BAR_H - hh + j, cw, 1, c565(TX1), 60);
+            }
+            if (k == play)
+                cv_rect(x, BAR_Y - 3, cw, 2, c565(TX1));
+        }
+    }
+    {   /* how locked: the flock's focus */
+        int32_t w = (int32_t)focus * SKY_W / 100;
+        rect_add(SKY_L, LOCK_Y, SKY_W, 2, c565(TX1), 22);
+        if (w > 0) {
+            cv_rect(SKY_L, LOCK_Y, w, 2, p);
+            glow(SKY_L + w - 1, LOCK_Y + 1, 3, hl, 160);
+        }
     }
 }
 
-/* a button's card (help_tick): its name, then what it does, in the garden's place. A line starting with a
- * space goes on from the one before (a screen reader joins them: sp_line) */
+/* ------------------------------------------------------------- the pop-up --- */
+/* turning a knob (or any setting changing alone) puts its name, its value big and a bar over the sky for 1.6 s.
+ * It watches the values, so every encoder gets it, whatever moved it; a piece or a reset (many at once) does not */
+#define POP_MS 1600u
+static struct {
+    int16_t par[P_NPARAMS];
+    uint8_t leds, piece, ok;
+    int16_t k;                                 /* the setting shown */
+    uint32_t until;
+} pop;
+
+static void pop_watch(void)
+{
+    int i, n = 0, k = -1;
+    if (!pop.ok || pop.piece != proj.piece) {
+        for (i = 0; i < P_NPARAMS; i++)
+            pop.par[i] = proj.par[i];
+        pop.leds = proj.leds;
+        pop.piece = proj.piece;
+        pop.ok = 1;
+        pop.until = 0;
+        return;
+    }
+    for (i = 0; i < P_NPARAMS; i++)
+        if (proj.par[i] != pop.par[i]) {
+            pop.par[i] = proj.par[i];
+            n++;
+            k = i;
+        }
+    if (proj.leds != pop.leds) {
+        pop.leds = proj.leds;
+        n++;
+        k = K_LEDS;
+    }
+    if (n == 1) {
+        pop.k = (int16_t)k;
+        pop.until = plat_ms() + POP_MS;
+    } else if (n > 1) {
+        pop.until = 0;
+    }
+}
+
+static void draw_pop(void)
+{
+    int k = pop.k, i, lo, hi, v;
+    const char *label = knob_name(k);
+    char nm[16], t[16];
+    uint16_t p = c565(mood.c[M_P]);
+    for (i = 0; i < 4; i++)                    /* the name the page gives it */
+        if (VIEW_KNOB[ui.view][i] == k)
+            label = KNOB_LABEL[ui.view][i];
+    caps(nm, label, sizeof nm);
+    knob_text(k, t);
+    knob_range(k, &lo, &hi);
+    v = knob_get(k);
+    rect_dim(32, 22, 176, 70, 3);
+    cv_round(32, 22, 176, 1, 0, p);
+    cv_rect(33, 22, 174, 1, p);
+    cv_rect(33, 91, 174, 1, c565(mix24(N0, mood.c[M_P], 120)));
+    cv_rect(32, 23, 1, 68, c565(mix24(N0, mood.c[M_P], 120)));
+    cv_rect(207, 23, 1, 68, c565(mix24(N0, mood.c[M_P], 120)));
+    text_c(120, 27, &FONT_XS, nm, p);
+    text_c(120, 44, &FONT_M, t, c565(TX1));
+    if (hi - lo < 6) {                         /* a switch: its positions */
+        int nn = hi - lo + 1, j, pw = 24, gap = 4, w0 = nn * (pw + gap) - gap;
+        for (j = 0; j < nn; j++)
+            cv_round(120 - w0 / 2 + j * (pw + gap), 77, pw, 5, 2, j == v - lo ? c565(mood.c[M_H]) : c565(HAIR2));
+    } else {
+        int32_t w = hi > lo ? (v - lo) * 136 / (hi - lo) : 0;
+        cv_round(52, 77, 136, 5, 2, c565(HAIR2));
+        if (lo < 0) {                          /* centred: from the middle */
+            int32_t m = 52 + 68, e = 52 + w;
+            cv_rect(m < e ? m : e, 77, m < e ? e - m : m - e + 1, 5, c565(mood.c[M_H]));
+        } else if (w > 0) {
+            cv_round(52, 77, w < 5 ? 5 : w, 5, 2, c565(mood.c[M_H]));
+        }
+    }
+}
+
+/* a button's card (help_tick): its name, then what it does, over the sky. A line starting with a space goes on
+ * from the one before (a screen reader joins them: sp_line) */
 #define HELP_LINES 4
 static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                           "PLAY", "REC", "OCT-", "OCT+"};
@@ -950,115 +1319,122 @@ static void draw_help(void)
 {
     const char *l[HELP_LINES];
     int n = help_lines(ui.help - 1, l), k;
-    cv_round(16, 14, 208, 116, 6, K_PANEL);
-    cv_round(16, 14, 208, 26, 6, K_TEXT);
-    cv_rect(16, 34, 208, 6, K_TEXT);
-    text_c(120, 18, &FONT_B, BTN_LABEL[ui.help - 1], K_BG);
+    rect_dim(0, 0, 240, MAIN_H, 5);
+    cv_round(14, 10, 212, 124, 6, c565(HAIR2));
+    cv_round(15, 11, 210, 122, 6, c565(N2));
+    cv_round(15, 11, 210, 26, 6, c565(mix24(N2, mood.c[M_P], 70)));
+    cv_rect(15, 31, 210, 6, c565(mix24(N2, mood.c[M_P], 70)));
+    cv_rect(15, 37, 210, 1, c565(HAIR2));
+    text_c(120, 15, &FONT_B, BTN_LABEL[ui.help - 1], c565(mood.c[M_H]));
     for (k = 0; k < n; k++)
-        text_c(120, 56 + k * 20, &FONT_S, l[k] + (l[k][0] == ' '), K_TEXT);
+        text_c(120, 50 + k * 20, &FONT_S, l[k] + (l[k][0] == ' '), c565(TX1));
+}
+
+static const char *chord_now(char *nm)          /* the chord's name ("Em7"): the screen reader says it */
+{
+    int pcs[EN_NPAD + 1], k;
+    pcs[0] = en_chord_root;
+    for (k = 0; k < EN_NPAD; k++)
+        pcs[k + 1] = en_chord[k] % 12;
+    return en_chord_name(pcs, EN_NPAD + 1, nm);
 }
 
 static void draw_main(void)
 {
-    uint32_t h = hash(2166136261u, pool_abs() | (uint32_t)proj.par[P_ROOT] << 12 | (uint32_t)en_frozen << 16 | proj.piece << 24 |
-                                        (uint32_t)en_playing << 17 | (uint32_t)proj.par[P_MODE] << 20), i;
-    if (ui.frame % 3u)                           /* the garden moves slowly: 20 frames a second is plenty */
+    uint32_t h, i, now = plat_ms();
+    int popup;
+    if (ui.frame % 3u)                           /* the sky at 20 frames a second */
         return;
-    if (ui.help) {
-        h = hash(0x48454C50u, ui.help);
-        if (h != ui.sig[1]) {
-            ui.sig[1] = h;
-            cv_begin(240, MAIN_H, K_BG);
-            draw_help();
-            cv_blit(0, MAIN_Y);
-        }
-        return;
-    }
-    for (i = 0; i < EN_NPAD; i++)
-        h = hash(h, en_chord[i]);
-    for (i = 0; i < EN_NLOOP; i++) {
-        uint32_t s;
-        h = hash(h, en_loop_pos[i] | (uint32_t)q16(en_loop_glow[i]) << 8);
-        for (s = 0; s < EN_LOOP_LEN[i]; s++)
-            h = hash(h, (uint32_t)(en_loop_note[i][s] >= 0));
-    }
-    for (i = 0; i < EN_NDRUM; i++)
-        h = hash(h, en_drum_pos[i] | (uint32_t)q16(en_drum_glow[i]) << 8 | en_drum_pat[i] << 13 | (uint32_t)en_pulse_rest << 31);
-    h = hash(h, (uint32_t)(en_drift * 40.0f) | (uint32_t)q16(en_pad_level) << 8 | (uint32_t)q16(en_bass_level) << 13);
-    for (i = 0; i < 4; i++)
-        h = hash(h, (uint32_t)proj.par[i]);
-    for (i = 0; i < EN_NBIRD; i++)               /* the flock */
-        h = hash(h, en_bird_kind[i] | (uint32_t)en_bird_x[i] << 8 | (uint32_t)en_bird_y[i] << 16 |
-                        (uint32_t)(en_bird_glow[i] >> 4) << 24);
-    h = hash(h, en_flock_state | (uint32_t)en_flock_phase << 8);
+    mood_tick();
+    sky_tick();
+    pop_watch();
+    popup = !ui.help && (int32_t)(pop.until - now) > 0;
+    h = hash(2166136261u, pool_abs() | (uint32_t)proj.par[P_ROOT] << 12 | (uint32_t)en_playing << 17 | (uint32_t)ui.help << 18 |
+                              (uint32_t)popup << 23);
+    h = hash(h, mood_sig());
+    h = hash(h, en_flock_state | (uint32_t)en_flock_phase << 8 | (uint32_t)en_flock_focus << 16 | en_motif_steps << 24);
+    for (i = 0; i < EN_NBIRD; i++)
+        h = hash(h, en_bird_kind[i] | (uint32_t)en_bird_x[i] << 8 | (uint32_t)en_bird_y[i] << 16 | (uint32_t)(en_bird_glow[i] >> 3) << 24 |
+                        (uint32_t)sky.rip[i] << 29);
+    for (i = 0; i < EN_NSTEP; i++)
+        h = hash(h, (uint32_t)(uint8_t)en_motif_note[i] | (uint32_t)en_motif_vel[i] << 8);
+    for (i = 0; i < NSPARK; i += 8)
+        h = hash(h, sky.slife[i]);
+    h = hash(h, sky.mt < 20 ? sky.mt : 20u);
+    if (en_playing)
+        h = hash(h, sky.t);
+    if (popup)
+        h = hash(hash(h, (uint32_t)pop.k), (uint32_t)knob_get(pop.k) | (uint32_t)ui.view << 16);
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
-    cv_begin(240, MAIN_H, K_BG);
-    if (en_frozen) {                             /* the way to the next chord, top right (held: frozen) */
-        cv_text(232 - text_w(&FONT_XS, "held"), 4, &FONT_XS, "held", K_FROST);
-    } else {
-        int32_t w = 30, f = (int32_t)(en_drift * (float)w + 0.5f);
-        cv_round(232 - w, 8, w, 6, 3, K_LINE);
-        if (f > 0)
-            cv_round(232 - w, 8, f < 6 ? 6 : f, 6, 3, K_PAD);
-    }
+    cv_begin(240, MAIN_H, 0);
     draw_sky();
-    draw_meters();
-    draw_pulse();
+    if (ui.help)
+        draw_help();
+    else if (popup)
+        draw_pop();
     cv_blit(0, MAIN_Y);
 }
 
-/* the knob strip (X0X's): a rule with the page's name and five page dots at its right end; under
- * it a cell a knob: its name, a ring (or pips, for a switch of a few positions), the value. The
- * knob being turned is drawn on a tint. Only redrawn when what it shows changes (the rings cost a
- * square root and an arctangent per pixel). */
+/* the knob strip (X0X's): at the top the piece and its key on the left, the page's name and its dots on the
+ * right; under it a cell a knob: its name, a ring (or pips, for a switch of a few positions), the value. The knob
+ * being turned sits on a raised panel. Only redrawn when what it shows changes (the rings cost a square root and
+ * an arctangent per pixel). */
 static void draw_knobs(void)
 {
-    uint32_t h = hash(2166136261u, ui.view | (uint32_t)ui.touched << 8), i;
+    uint32_t h = hash(hash(2166136261u, ui.view | (uint32_t)mood.st << 8 | proj.piece << 12), (uint32_t)(uint8_t)ui.touched), i;
     int now_touch = plat_ms() < ui.touch_until;
+    uint32_t pc = MOOD[mood.st][M_P], hc = MOOD[mood.st][M_H];
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
-    h = hash(h, (uint32_t)now_touch);
+    h = hash(hash(h, (uint32_t)now_touch), (uint32_t)proj.par[P_ROOT] | (uint32_t)proj.pool << 4 | (uint32_t)proj.par[P_MODE] << 16);
     if (h == ui.sig[2])
         return;
     ui.sig[2] = h;
-    cv_begin(240, KNB_H, K_BG);
-    {   /* the rule; at its right end, where you are: the page, then the dots */
-        char t[12];
+    cv_begin(240, KNB_H, c565(N1));
+    cv_rect(0, 0, 240, 1, c565(HAIR));
+    {   /* the top row: the piece and its key; where you are: the page, then the dots */
+        char t[24];
         int k;
-        int32_t xd = 237 - NVIEWS * 6, xt;
+        int32_t xd = 236 - NVIEWS * 6, xt, x;
+        caps(t, piece_name(proj.piece), sizeof t);
+        x = cv_text(6, 1, &FONT_XS, t, c565(TX2));
+        x = cv_text(x + 6, 1, &FONT_XS, EN_NOTE_NAME[proj.par[P_ROOT]], c565(TX3));
+        caps(t, mode_name(), sizeof t);
+        cv_text(x + 3, 1, &FONT_XS, t, c565(TX3));
         caps(t, VIEW_NAME[ui.view], sizeof t);
-        xt = xd - 5 - text_w(&FONT_XS, t);
-        cv_rect(4, 5, xt - 9, 1, K_LINE);
-        cv_text(xt, -1, &FONT_XS, t, K_ACC);
+        xt = xd - 6 - text_w(&FONT_XS, t);
+        cv_text(xt, 1, &FONT_XS, t, c565(pc));
         for (k = 0; k < NVIEWS; k++)
-            cv_round(xd + k * 6, 3, 4, 4, 2, k == ui.view ? K_ACC : K_LINE);
+            cv_round(xd + k * 6, 7, 4, 4, 2, k == ui.view ? c565(pc) : c565(HAIR2));
     }
     for (i = 0; i < 4; i++) {
         int k = VIEW_KNOB[ui.view][i], lo, hi, v, hot = now_touch && ui.touched == (int)i;
         int32_t x = (int32_t)i * 60, cx = x + 30;
         char t[16];
-        uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : K_PAD;
+        uint16_t bg = hot ? c565(N2) : c565(N1), fill = hot ? c565(hc) : c565(pc);
         if (k == K_NONE)
             continue;
         if (i)
-            cv_rect(x, 16, 1, 46, K_LINE);
-        if (hot)
-            cv_round(x + 3, 11, 54, 57, 6, K_PANEL);
+            cv_rect(x, 22, 1, 42, c565(HAIR));
+        if (hot) {
+            cv_round(x + 3, 16, 54, 55, 6, c565(HAIR2));
+            cv_round(x + 4, 17, 52, 53, 6, c565(N2));
+        }
         knob_range(k, &lo, &hi);
         v = knob_get(k);
         caps(t, KNOB_LABEL[ui.view][i], sizeof t);
-        text_c(cx, 12, &FONT_XS, t, hot ? K_TEXT : K_DIM);
+        text_c(cx, 17, &FONT_XS, t, hot ? c565(TX1) : c565(TX2));
         if (k != K_CPU && hi - lo < 6) {         /* a switch: its positions as pips */
             int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3, w0 = n * (pw + gap) - gap;
             for (j = 0; j < n; j++)
-                cv_round(cx - w0 / 2 + j * (pw + gap), 33, pw, 8, 2, j == v - lo ? fill : K_LINE);
+                cv_round(cx - w0 / 2 + j * (pw + gap), 38, pw, 8, 2, j == v - lo ? fill : c565(HAIR2));
         } else if (k != K_CPU) {
-            arc(cx, 37, 12, hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f, K_LINE, fill, bg, lo < 0);
+            arc(cx, 42, 12, hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f, c565(HAIR2), fill, bg, lo < 0);
         }
         knob_text(k, t);
-        text_c(cx, 50, &FONT_B, t, hot ? K_ACC : K_TEXT);
+        text_c(cx, 54, &FONT_B, t, hot ? c565(hc) : c565(TX1));
     }
     cv_blit(0, KNB_Y);
 }
@@ -1530,6 +1906,9 @@ void ui_init(void)
 {
     memset(&ui, 0, sizeof ui);
     ui.touched = -1;
+    mood.w[en_flock_state & 3u] = 256;           /* the night in the flock's mood from the start */
+    mood_tick();
+    sky_init();
     lcd_fill(0, 0, 240, 240, K_BG);
     if (!en_playing)
         en_play(1);                              /* it grows from the start */

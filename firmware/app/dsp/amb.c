@@ -874,6 +874,22 @@ static void flock_note(const murmur_ev_t *ev, int32_t at)
     en_flock_notes++;
 }
 
+/* Murmuration (device-ui): the motif's copy for the screen (amb.h en_motif_*) */
+volatile uint8_t en_motif_steps;
+volatile int8_t en_motif_note[EN_NSTEP];
+volatile uint8_t en_motif_vel[EN_NSTEP];
+static void flock_motif_copy(void)
+{
+    int k, n = (int)murmur_param(&flock, MP_STEPS);
+    n = n < 1 ? 1 : n > EN_NSTEP ? EN_NSTEP : n;
+    for (k = 0; k < EN_NSTEP; k++) {
+        const murmur_slot_t *s = murmur_slot(&flock, k);
+        en_motif_note[k] = (int8_t)(k < n && s->on ? s->note : -1);
+        en_motif_vel[k] = s->vel;
+    }
+    en_motif_steps = (uint8_t)n;
+}
+
 static void flock_run(uint32_t k)                /* before a chunk of k samples: its ticks, its notes */
 {
     murmur_ev_t ev;
@@ -905,6 +921,7 @@ static void flock_run(uint32_t k)                /* before a chunk of k samples:
     en_flock_state = (uint8_t)flock.state;
     en_flock_focus = (uint8_t)(flock.focus * 100 / 32767);
     en_flock_phase = (uint8_t)((uint32_t)flock.phase >> 16);
+    flock_motif_copy();
 }
 
 /* ---------------------------------------------------------------- pulse --- */

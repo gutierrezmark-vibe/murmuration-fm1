@@ -117,6 +117,13 @@ extern volatile uint8_t en_flock_focus;          /* 0..100 */
 extern volatile uint8_t en_flock_phase;          /* the dawn line, 0..255 across a bar */
 extern volatile uint32_t en_flock_notes;         /* notes sung since start (for tests) */
 extern const char *const EN_FLOCK_STATE[4];
+/* Murmuration (device-ui): the motif for the screen (UI): the loop's steps (8, 12 or 16) and each step's note,
+ * in semitones above the flock's base note (the root, 0..36; -1: the step is empty), and its velocity (1..127,
+ * how sure it is). Step k sits at x = k * 256 / steps (the dawn line's scale), a note s at y = (2s + 1) * 128 / 37 */
+#define EN_NSTEP 16
+extern volatile uint8_t en_motif_steps;
+extern volatile int8_t en_motif_note[EN_NSTEP];
+extern volatile uint8_t en_motif_vel[EN_NSTEP];
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */
