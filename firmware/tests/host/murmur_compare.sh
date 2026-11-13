@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 BIN=$OUT/murmur_test
 $CC -O2 -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -o $BIN tests/host/murmur_test.c app/murmur/murmur.c || { echo "FAIL (build)"; exit 1; }
 
-# Param ids: 0 Settle 1 Slip 2 Grow 3 Birds 4 Wind 5 Altitude 6 Harmony 7 Spin 8 Scale 9 Root 10 Steps 11 Mask 12 Hold; -1 = Scatter!
+# Param ids: 0 Settle 1 Slip 2 Grow 3 Birds 4 Wind 5 Altitude 6 Harmony 7 Spin 8 Scale 9 Root 10 Steps 11 Mask 12 Hold 13 Clock; -1 = Scatter!, -2 = a clock pulse
 # Sweep A (30 min): slow ramps of every parameter, out-of-range values, and Scatter! presses.
 awk 'function tri(t, per, lo, hi,   x) { x = (t % per) / per; x = x < 0.5 ? 2 * x : 2 - 2 * x; return int(lo + (hi - lo) * x) }
 BEGIN {
@@ -118,6 +118,27 @@ awk 'BEGIN {
 }
 function r() { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }' > $OUT/sweep_c.txt
 
+# Clock (20 min, added 13 Nov 2026): the beam on an external clock (id 13; id -2 = one pulse, MIDI's 24 a quarter):
+# tempo 60 -> 180 -> 90 BPM with jitter and doubled pulses (two in one tick), a 3 s stop, the clock off for 50 s (the
+# beam on Spin again) and on again (a MIDI start), Spin changes meanwhile, Settle high, Scatter! presses, the hold.
+awk 'BEGIN {
+  x = 999
+  print 0, 0, 27000; print 0, 13, 1; print 0, 2, 26000
+  t = 500
+  while (t < 1200000) {
+    if (t < 400000) bpm = 60 + 120 * t / 400000; else if (t < 800000) bpm = 180 - 90 * (t - 400000) / 400000; else bpm = 90
+    if ((t < 500000 || t > 503000) && (t < 900000 || t > 950000)) {
+      print int(t + (r() - 0.5) * 6), -2, 0
+      if (r() < 0.05) print int(t), -2, 0
+    }
+    t += 2500 / bpm
+  }
+  print 900000, 13, 0; print 950000, 13, 1; print 300000, 7, 140; print 920000, 7, 50; print 1000000, 7, 20
+  for (t = 150000; t < 1200000; t += 200000) print t, -1, 0
+  print 600000, 12, 1; print 700000, 12, 0
+}
+function r() { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }' | sort -s -n -k1,1 > $OUT/clock.txt
+
 FAIL=0
 TOTAL=0
 compare() {   # name seed ticks [script]
@@ -150,6 +171,8 @@ compare mask_s11   11         1200000 $OUT/mask.txt
 compare hold_s1    1          1200000 $OUT/hold.txt
 compare hold_s21   21         1200000 $OUT/hold.txt
 compare sweepC_s9  9          1200000 $OUT/sweep_c.txt
+compare clock_s4   4          1200000 $OUT/clock.txt
+compare clock_s77  77         1200000 $OUT/clock.txt
 echo "self-test:"
 if $BIN self > $OUT/self.txt; then :; else FAIL=1; fi
 sed "s/^/  /" $OUT/self.txt

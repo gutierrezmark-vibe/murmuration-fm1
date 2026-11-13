@@ -117,6 +117,8 @@ extern volatile uint8_t en_bird_glow[EN_NBIRD];  /* 0..255: it just sang */
 extern volatile uint8_t en_flock_state;          /* 0 Wander, 1 Flock, 2 Motif, 3 Scatter */
 extern volatile uint8_t en_flock_focus;          /* 0..100 */
 extern volatile uint8_t en_flock_phase;          /* the dawn line, 0..255 across a bar */
+extern volatile int16_t en_flock_clock;          /* on a MIDI clock: the pulse in the flock's bar + 1 (1..96); 0 own tempo */
+extern volatile uint16_t en_flock_tpb;           /* the flock's bar in ms (its tempo, or the clock's measured) */
 extern volatile uint32_t en_flock_notes;         /* notes sung since start (for tests) */
 extern volatile uint32_t en_flock_scatters;      /* scatters since start (for tests) */
 extern volatile uint32_t en_flock_seed;          /* the seed the flock grew from: the preset's (for tests) */

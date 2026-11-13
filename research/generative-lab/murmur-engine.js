@@ -21,7 +21,8 @@
       P_HARMONY = 6, P_SPIN = 7, P_SCALE = 8, P_ROOT = 9, P_STEPS = 10,
       P_MASK = 11,                            // added 13 Nov 2026: the pool mask (core mask_weights), default all 12
       P_HOLD = 12,                            // added 13 Nov 2026: hold the motif (REC), default off
-      P_COUNT = 13;
+      P_CLOCK = 13,                           // added 13 Nov 2026: the beam follows an external clock (murmur_clock_pulse)
+      P_COUNT = 14;
 
   var FOCUS_SHIFT = 14;                       // focus glides to Settle with a ~16 s time constant
   var F_FLOCK_ON = 11469, F_FLOCK_OFF = 8192;  // 0.35 / 0.25
@@ -36,6 +37,8 @@
   var CHIRP_V = 3000 << 8, CHIRP_COOL = 80;         // wall-hit speed needed for a chirp, global cooldown
   var V_MAX = (POS_ONE >> 6) << 8;
   var Q1 = POS_ONE >> 2, Q3 = 3 * (POS_ONE >> 2);
+  /* external clock: MIDI's 24 a quarter note, 96 a bar; ticks per pulse (Q4) kept within 1..125 (20 BPM) */
+  var CLK_PPB = 96, CLK_STEP = 174762, CLK_TPP4_MIN = 16, CLK_TPP4_MAX = 2000;   // CLK_STEP = floor(POS_ONE / 96)
 
   function make_bird() {
     return { alive: 0, core: 0, gen: 0, mass: 1, home: -1, last: -1, life: 0, refr: 0,
@@ -53,7 +56,11 @@
     for (var k = 0; k < MAX_SLOTS; k++) e.mem.push(make_slot());
     /* defaults: Settle .7, Slip .3, Grow .4, 5 birds, Wind .5, Altitude .55, Harmony .8, 72 BPM, Dorian, C, 16 steps,
      * all 12 notes, not held */
-    e.p = [22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, C.MASK_ALL, 0];
+    e.p = [22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, C.MASK_ALL, 0, 0];
+    /* external clock (P_CLOCK): the pulse in the bar (-1: waiting for the first), ticks since it, ticks per pulse (Q4),
+     * a bar ended between two ticks */
+    e.clk_k = -1; e.clk_dt = 0; e.clk_tpp4 = 0; e.clk_wrap = 0;
+    e.clk_n = 0; e.clk_acc = 0;     // the pace: pulses and ticks in this quarter note (bunched pulses do not bias it)
     e.hold_mask = 0;                // the slots that were sounding when the motif was held (bit k: slot k)
     e.wt = C.mask_weights(C.SCALES[e.p[P_SCALE]].w, e.p[P_MASK]);   // the weights in use (scale and mask)
     for (var b = 0; b < e.p[P_BIRDS]; b++) spawn_core(e);
@@ -68,7 +75,12 @@
     else if (id === P_STEPS) v = (v === 8 || v === 12) ? v : 16;
     else if (id === P_MASK) v = (v & 0xFFF) | 1;   // 12 bits, the root always in
     else if (id === P_HOLD) v = v ? 1 : 0;
+    else if (id === P_CLOCK) v = v ? 1 : 0;
     else v = clamp(v, 0, Q15);
+    if (id === P_CLOCK && v) {      // on (again: a MIDI start): the next pulse is the bar's first; the pace from Spin for now
+      e.clk_k = -1; e.clk_dt = 0; e.clk_wrap = 0; e.clk_n = 0; e.clk_acc = 0;
+      e.clk_tpp4 = clamp(idiv(idiv(240000, e.p[P_SPIN]) << 4, CLK_PPB), CLK_TPP4_MIN, CLK_TPP4_MAX);
+    }
     if (id === P_HOLD) {            // held: the tune now (the sounding slots) is kept; let go: nothing is
       if (v && !e.p[P_HOLD]) {
         e.hold_mask = 0;
@@ -84,7 +96,7 @@
 
   /* ---- small helpers ---- */
   function steps(e) { return e.p[P_STEPS]; }
-  function ticks_per_bar(e) { return idiv(240000, e.p[P_SPIN]); }
+  function ticks_per_bar(e) { return e.p[P_CLOCK] ? e.clk_tpp4 * 6 : idiv(240000, e.p[P_SPIN]); }   // clock: 96 pulses (Q4)
   function slot_th(e, k) { return idiv(k * POS_ONE, steps(e)); }
   function slot_of(e, th) { return mul_shr((th + idiv(POS_ONE, 2 * steps(e))) & POS_MASK, steps(e), 24); }
   function weights(e) { return e.wt; }
@@ -351,10 +363,24 @@
         if (impact > CHIRP_V) chirp(e, i, impact);
       }
     }
-    /* the beam: one revolution per bar */
-    var inc = Math.floor((e.p[P_SPIN] * POS_ONE) / 240000);   // C: (int32_t)(((int64_t)bpm << 24) / 240000)
-    var wrapped = (e.phase + inc) >= POS_ONE;
-    e.phase = (e.phase + inc) & POS_MASK;
+    /* the beam: one revolution per bar; on an external clock, from pulse to pulse at the pace measured (never past
+     * the next pulse) */
+    var wrapped;
+    if (e.p[P_CLOCK]) {
+      if (e.clk_k >= 0) {
+        var tpp = Math.max(1, (e.clk_tpp4 + 8) >> 4);
+        var off = e.clk_dt >= tpp ? CLK_STEP - 1 : idiv(e.clk_dt * CLK_STEP, tpp);
+        e.phase = e.clk_k * CLK_STEP + off;
+        if (e.clk_dt < 30000) e.clk_dt++;
+        if (e.clk_acc < 30000) e.clk_acc++;
+      }
+      wrapped = e.clk_wrap === 1;
+      e.clk_wrap = 0;
+    } else {
+      var inc = Math.floor((e.p[P_SPIN] * POS_ONE) / 240000);   // C: (int32_t)(((int64_t)bpm << 24) / 240000)
+      wrapped = (e.phase + inc) >= POS_ONE;
+      e.phase = (e.phase + inc) & POS_MASK;
+    }
     for (i = 0; i < MAX_BIRDS; i++) {
       b = e.birds[i];
       if (!b.alive) continue;
@@ -367,6 +393,19 @@
 
   function murmur_scatter_now(e) { scatter(e); }   // the Scatter! button
 
+  /* one external clock pulse (MIDI clock: 24 a quarter note) while P_CLOCK is on: it measures the pace and moves the
+   * beam to the pulse's place in the bar; the 96th ends the bar */
+  function murmur_clock_pulse(e) {
+    if (!e.p[P_CLOCK]) return;
+    if (e.clk_k >= 0 && ++e.clk_n >= 24) {        // a quarter note: its ticks / 24, halfway to it
+      e.clk_tpp4 = clamp(e.clk_tpp4 + ((idiv(e.clk_acc << 4, 24) - e.clk_tpp4) >> 1), CLK_TPP4_MIN, CLK_TPP4_MAX);
+      e.clk_n = 0; e.clk_acc = 0;
+    }
+    if (e.clk_k < 0) e.clk_k = 0;
+    else if (++e.clk_k >= CLK_PPB) { e.clk_k = 0; e.clk_wrap = 1; }
+    e.clk_dt = 0;
+  }
+
   M.engine = {
     TICK_HZ: TICK_HZ, MAX_BIRDS: MAX_BIRDS, MAX_SLOTS: MAX_SLOTS, STATE_NAMES: STATE_NAMES,
     ST_WANDER: ST_WANDER, ST_FLOCK: ST_FLOCK, ST_MOTIF: ST_MOTIF, ST_SCATTER: ST_SCATTER,
@@ -375,6 +414,7 @@
     P_ALTITUDE: P_ALTITUDE, P_HARMONY: P_HARMONY, P_SPIN: P_SPIN, P_SCALE: P_SCALE,
     P_ROOT: P_ROOT, P_STEPS: P_STEPS, P_MASK: P_MASK, P_HOLD: P_HOLD, P_COUNT: P_COUNT,
     murmur_init: murmur_init, murmur_set_param: murmur_set_param, murmur_tick: murmur_tick,
-    murmur_scatter_now: murmur_scatter_now, slot_th: slot_th, ticks_per_bar: ticks_per_bar
+    murmur_scatter_now: murmur_scatter_now, murmur_clock_pulse: murmur_clock_pulse, P_CLOCK: P_CLOCK,
+    slot_th: slot_th, ticks_per_bar: ticks_per_bar
   };
 })(typeof window !== 'undefined' ? window : globalThis);

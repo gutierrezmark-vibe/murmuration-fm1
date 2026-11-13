@@ -162,10 +162,19 @@ static int32_t scale_step(int32_t s, int32_t n, const uint8_t *w, int32_t thresh
  * mul_shr(bpm, ceil(2^48 / 240000), 24). The error is under bpm * 2^-24 < 1/15000 (the step between
  * possible fractions), so the floor is exact for bpm 0..1000; the host test checks 20..160 exhaustively. */
 #define BEAM_MAGIC   1172812403
+/* external clock: MIDI's 24 pulses a quarter note, 96 a bar; CLK_STEP = floor(POS_ONE / 96); ticks per pulse (Q4)
+ * kept within 1 .. 125 (20 BPM) */
+#define CLK_PPB      96
+#define CLK_STEP     174762
+#define CLK_TPP4_MIN 16
+#define CLK_TPP4_MAX 2000
 
 /* ---- small helpers ---- */
 static int32_t steps(const murmur_t *e) { return e->p[MP_STEPS]; }
-static int32_t ticks_per_bar(const murmur_t *e) { return idiv(240000, e->p[MP_SPIN]); }
+static int32_t ticks_per_bar(const murmur_t *e)                  /* external clock: 96 pulses (Q4 x 6) */
+{
+    return e->p[MP_CLOCK] ? e->clk_tpp4 * 6 : idiv(240000, e->p[MP_SPIN]);
+}
 static int32_t slot_th(const murmur_t *e, int32_t k) { return idiv(k * POS_ONE, steps(e)); }   /* k <= 15: fits */
 static int32_t slot_of(const murmur_t *e, int32_t th)
 {
@@ -445,7 +454,8 @@ static void on_bar(murmur_t *e)
 /* ---- API ---- */
 void murmur_init(murmur_t *e, uint32_t seed)
 {
-    static const int32_t defaults[MP_COUNT] = { 22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, MURMUR_MASK_ALL, 0 };
+    static const int32_t defaults[MP_COUNT] = { 22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, MURMUR_MASK_ALL, 0,
+                                                0 };
     unsigned char *z = (unsigned char *)e;
     unsigned n;
     int i;
@@ -458,6 +468,7 @@ void murmur_init(murmur_t *e, uint32_t seed)
     rng_make(&e->rng_flock, seed, 4);
     for (i = 0; i < MURMUR_MAX_BIRDS; i++) { e->birds[i].mass = 1; e->birds[i].home = -1; e->birds[i].last = -1; }
     for (i = 0; i < MURMUR_MAX_SLOTS; i++) e->mem[i].owner = -1;
+    e->clk_k = -1;
     for (i = 0; i < MP_COUNT; i++) e->p[i] = defaults[i];
     mask_weights(e->wt, murmur_scale_weights[e->p[MP_SCALE]], e->p[MP_MASK]);
     for (i = 0; i < e->p[MP_BIRDS]; i++) spawn_core(e);
@@ -474,7 +485,12 @@ void murmur_set_param(murmur_t *e, int id, int32_t v)
     else if (id == MP_STEPS) v = (v == 8 || v == 12) ? v : 16;
     else if (id == MP_MASK) v = (v & MURMUR_MASK_ALL) | 1;                          /* 12 bits, the root always in */
     else if (id == MP_HOLD) v = v ? 1 : 0;
+    else if (id == MP_CLOCK) v = v ? 1 : 0;
     else v = clamp(v, 0, Q15);
+    if (id == MP_CLOCK && v) {               /* on (again: a MIDI start): the next pulse is the bar's first; pace from Spin */
+        e->clk_k = -1; e->clk_dt = 0; e->clk_wrap = 0; e->clk_n = 0; e->clk_acc = 0;
+        e->clk_tpp4 = clamp(idiv(idiv(240000, e->p[MP_SPIN]) << 4, CLK_PPB), CLK_TPP4_MIN, CLK_TPP4_MAX);
+    }
     if (id == MP_HOLD) {                     /* held: the tune now (the sounding slots) is kept; let go: nothing is */
         if (v && !e->p[MP_HOLD]) {
             e->hold_mask = 0;
@@ -488,6 +504,18 @@ void murmur_set_param(murmur_t *e, int id, int32_t v)
 }
 
 void murmur_scatter_now(murmur_t *e) { scatter(e); }
+
+void murmur_clock_pulse(murmur_t *e)
+{
+    if (!e->p[MP_CLOCK]) return;
+    if (e->clk_k >= 0 && ++e->clk_n >= 24) {       /* a quarter note: its ticks / 24 (bunched pulses do not bias it) */
+        e->clk_tpp4 = clamp(e->clk_tpp4 + ((idiv(e->clk_acc << 4, 24) - e->clk_tpp4) >> 1), CLK_TPP4_MIN, CLK_TPP4_MAX);
+        e->clk_n = 0; e->clk_acc = 0;
+    }
+    if (e->clk_k < 0) e->clk_k = 0;
+    else if (++e->clk_k >= CLK_PPB) { e->clk_k = 0; e->clk_wrap = 1; }
+    e->clk_dt = 0;
+}
 
 void murmur_tick(murmur_t *e)
 {
@@ -559,10 +587,22 @@ void murmur_tick(murmur_t *e)
             }
         }
 
-        /* the beam: one revolution per bar */
-        inc = mul_shr(e->p[MP_SPIN], BEAM_MAGIC, 24);       /* == floor(bpm * 2^24 / 240000) */
-        wrapped = (e->phase + inc) >= POS_ONE;
-        e->phase = (e->phase + inc) & POS_MASK;
+        /* the beam: one revolution per bar; on an external clock, from pulse to pulse at the pace measured */
+        if (e->p[MP_CLOCK]) {
+            if (e->clk_k >= 0) {
+                int32_t tpp = imax(1, (e->clk_tpp4 + 8) >> 4);
+                int32_t off = e->clk_dt >= tpp ? CLK_STEP - 1 : idiv(e->clk_dt * CLK_STEP, tpp);   /* <= 125 x 174762 */
+                e->phase = e->clk_k * CLK_STEP + off;
+                if (e->clk_dt < 30000) e->clk_dt++;
+                if (e->clk_acc < 30000) e->clk_acc++;
+            }
+            wrapped = e->clk_wrap == 1;
+            e->clk_wrap = 0;
+        } else {
+            inc = mul_shr(e->p[MP_SPIN], BEAM_MAGIC, 24);   /* == floor(bpm * 2^24 / 240000) */
+            wrapped = (e->phase + inc) >= POS_ONE;
+            e->phase = (e->phase + inc) & POS_MASK;
+        }
         for (i = 0; i < MURMUR_MAX_BIRDS; i++) {
             const murmur_bird_t *b = &e->birds[i];
             int32_t rel_now;

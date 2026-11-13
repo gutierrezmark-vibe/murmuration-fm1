@@ -30,6 +30,8 @@ enum { MP_SETTLE, MP_SLIP, MP_GROW, MP_BIRDS, MP_WIND, MP_ALTITUDE, MP_HARMONY, 
        MP_MASK,          /* the pool mask: bit i = root + i semitones (the root always in); default all 12 (0xFFF) */
        MP_HOLD,          /* hold the motif (0/1, default 0): no scatter; the slots sounding when it was held are never
                           * forgotten or overwritten, no new notes are written (hatchlings still come and go) */
+       MP_CLOCK,         /* 1: the beam follows an external clock (murmur_clock_pulse, 96 a bar), not Spin; setting it
+                          * to 1 (again) waits for the bar's first pulse (a MIDI start); default 0 */
        MP_COUNT };
 #define MURMUR_MASK_ALL 0xFFF
 #define MURMUR_MASK_W   96   /* a note the player put in that the scale lacks (weight <= 32) counts as this weight */
@@ -73,12 +75,17 @@ typedef struct murmur_t {
     uint8_t  ev_head, ev_count;
     uint8_t  wt[12];                   /* the weights in use: the scale's, through the pool mask */
     uint16_t hold_mask;                /* the slots sounding when the motif was held (bit k: slot k) */
+    uint8_t  clk_wrap;                 /* external clock: a bar ended since the last tick */
+    int8_t   clk_k;                    /* external clock: the pulse in the bar, 0..95 (-1: waiting for the first) */
+    int32_t  clk_dt, clk_tpp4;         /* ticks since that pulse; ticks per pulse measured (Q4, 16..2000) */
+    int32_t  clk_n, clk_acc;           /* the pace: pulses and ticks in this quarter note */
 } murmur_t;
 
 void murmur_init(murmur_t *e, uint32_t seed);
 void murmur_set_param(murmur_t *e, int id, int32_t v);   /* same ids, clamps and defaults as the JS */
 void murmur_tick(murmur_t *e);                            /* one 1 kHz tick */
 void murmur_scatter_now(murmur_t *e);                     /* the Scatter! button */
+void murmur_clock_pulse(murmur_t *e);                     /* one external clock pulse (MIDI: 24 a quarter), MP_CLOCK on */
 int  murmur_pop(murmur_t *e, murmur_ev_t *out);           /* 1 and fills *out while events are queued */
 
 /* helpers a screen may want (same as the JS exports) */

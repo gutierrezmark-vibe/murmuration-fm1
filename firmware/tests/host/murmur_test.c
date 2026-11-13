@@ -7,7 +7,8 @@
  *   "tick kind bird note vel dur gen mass state focus"   one line per event
  *   "S tick STATE state_changes bar"                     after a tick that changed the state
  *   "C tick hash"                                        after every 1000th tick (FNV over the whole flock)
- * Script file: lines "tick id value" applied just before that tick; id -1 = murmur_scatter_now; '#' comments.
+ * Script file: lines "tick id value" applied just before that tick; id -1 = murmur_scatter_now, -2 = murmur_clock_pulse;
+ * '#' comments.
  * The host test may use 64-bit maths; the engine may not.
  */
 #define _POSIX_C_SOURCE 199309L
@@ -76,7 +77,8 @@ static int cmd_run(uint32_t seed, long ticks, const char *script)
     printf("S 0 %s %u %u\n", murmur_state_names[e.state], e.state_changes, e.bar);
     for (t = 0; t < ticks; t++) {
         while (ai < n_act && act[ai].tick <= t) {
-            if (act[ai].id < 0) murmur_scatter_now(&e);
+            if (act[ai].id == -2) murmur_clock_pulse(&e);
+            else if (act[ai].id < 0) murmur_scatter_now(&e);
             else murmur_set_param(&e, act[ai].id, (int32_t)act[ai].v);
             ai++;
         }
@@ -239,6 +241,25 @@ static int cmd_self(void)
         murmur_set_param(&e, MP_HOLD, 0);
         for (i = 0; i < 200000 && !scattered; i++) { murmur_tick(&e); while (murmur_pop(&e, &ev)) { } if (e.state == MST_SCATTER) scattered = 1; }
         check(scattered && e.hold_mask == 0, "hold let go: it scatters again");
+    }
+
+    /* external clock: 120 BPM pulses (20.8 ticks apart): a bar every 96, the pace measured, the beam never ahead */
+    {
+        int32_t pulses = 0, ahead = 0, tpb;
+        uint32_t bar0;
+        murmur_init(&e, 1);
+        murmur_set_param(&e, MP_CLOCK, 1);
+        bar0 = e.bar;
+        for (i = 0; i < 40000; i++) {
+            if (i * 6 / 125 != (i - 1) * 6 / 125 || i == 0) { murmur_clock_pulse(&e); pulses++; }   /* 125/6 ticks apart */
+            murmur_tick(&e);
+            while (murmur_pop(&e, &ev)) { }
+            if (e.clk_k >= 0 && e.phase >= (e.clk_k + 1) * 174762) ahead = 1;
+        }
+        tpb = murmur_ticks_per_bar(&e);
+        check(e.bar - bar0 == (uint32_t)((pulses - 1) / 96) && !ahead && tpb > 1960 && tpb < 2040,
+              "external clock: a bar every 96 pulses, 120 BPM measured, the beam never past the next pulse");
+        printf("    (%d pulses, %u bars, %d ticks a bar)\n", pulses, e.bar - bar0, tpb);
     }
 
     printf("%s\n", fails ? "FAIL" : "PASS");

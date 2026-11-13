@@ -51,6 +51,10 @@ int app_expect(const char *what, int *got)
         g = (int)en_flock_pcs;
     else if (!strcmp(what, "flockoff"))           /* since the pool changed: notes sung outside the pool */
         g = (int)en_flock_off;
+    else if (!strcmp(what, "flockclock"))         /* on a MIDI clock: the pulse in the flock's bar + 1; 0 own tempo */
+        g = en_flock_clock;
+    else if (!strcmp(what, "flocktpb"))           /* the flock's bar, ms */
+        g = en_flock_tpb;
     else if (!strcmp(what, "scatters"))           /* scatters since start */
         g = (int)en_flock_scatters;
     else if (!strcmp(what, "held"))               /* the motif held (REC) */

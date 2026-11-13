@@ -812,6 +812,8 @@ static uint32_t flock_acc;                       /* time since the last tick, in
 static uint8_t bird_glow[EN_NBIRD];
 volatile uint8_t en_bird_kind[EN_NBIRD], en_bird_x[EN_NBIRD], en_bird_y[EN_NBIRD], en_bird_glow[EN_NBIRD];
 volatile uint8_t en_flock_state, en_flock_focus, en_flock_phase;
+volatile int16_t en_flock_clock;
+volatile uint16_t en_flock_tpb;
 volatile uint32_t en_flock_notes, en_flock_seed, en_flock_pcs, en_flock_off, en_flock_scatters;
 const char *const EN_FLOCK_STATE[4] = {"Wander", "Flock", "Motif", "Scatter"};
 
@@ -875,6 +877,15 @@ static void flock_reset(uint32_t seed)           /* a new flock (a new preset: i
     flock_acc = 0;
 }
 
+/* MIDI clock in (AMB-1 follows it: en_ext): the flock's beam follows it too, 24 pulses a quarter note, its pace
+ * measured (murmur.c MP_CLOCK); when the clock stops, the beam goes on at the tempo */
+static void flock_pulse(void)
+{
+    if (!flock.p[MP_CLOCK])
+        murmur_set_param(&flock, MP_CLOCK, 1);
+    murmur_clock_pulse(&flock);
+}
+
 static void flock_hold(int on)                   /* REC: the flock keeps its tune (murmur.c MP_HOLD) */
 {
     en_held = (uint8_t)(on != 0);
@@ -936,6 +947,8 @@ static void flock_run(uint32_t k)                /* before a chunk of k samples:
     if (flock.state == MST_SCATTER && en_flock_state != MST_SCATTER)
         en_flock_scatters++;
     en_flock_state = (uint8_t)flock.state;
+    en_flock_clock = (int16_t)(flock.p[MP_CLOCK] ? flock.clk_k + 1 : 0);
+    en_flock_tpb = (uint16_t)murmur_ticks_per_bar(&flock);
     en_flock_focus = (uint8_t)(flock.focus * 100 / 32767);
     en_flock_phase = (uint8_t)((uint32_t)flock.phase >> 16);
 }
@@ -1572,9 +1585,12 @@ static void drain(void)
             en_ext = 1;
             ext_age = 0;
             if (a == EN_CLK_TICK) {
-                if (en_playing)
+                if (en_playing) {
                     clock_pulse();
+                    flock_pulse();
+                }
             } else if (a == EN_CLK_START) {
+                murmur_set_param(&flock, MP_CLOCK, 1);   /* the flock's bar starts with the next pulse */
                 play_start(1);
             } else if (a == EN_CLK_CONTINUE) {
                 if (!en_playing)
@@ -1916,6 +1932,8 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
     drain();
     if (en_ext && ++ext_age > 100u)
         en_ext = 0;
+    if (!en_ext && flock.p[MP_CLOCK])           /* the clock went: the flock on its own tempo again */
+        murmur_set_param(&flock, MP_CLOCK, 0);
     while (n) {
         uint32_t k = n > BLK ? BLK : n;
         int timed = en_playing && !en_ext;

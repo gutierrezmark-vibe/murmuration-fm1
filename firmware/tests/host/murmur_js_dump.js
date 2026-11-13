@@ -3,7 +3,7 @@
 // printing the identical format, so the two can be diffed byte for byte.
 //   node tests/host/murmur_js_dump.js <seed> <ticks> [script]
 // Lines: "tick kind bird note vel dur gen mass state focus" per event; "S tick STATE state_changes bar" after a
-// tick that changed the state; "C tick hash" after every 1000th tick. Script lines: "tick id value", id -1 = Scatter!.
+// tick that changed the state; "C tick hash" after every 1000th tick. Script lines: "tick id value", id -1 = Scatter!, -2 = a clock pulse.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -48,7 +48,8 @@ put(`S 0 ${E.STATE_NAMES[e.state]} ${e.state_changes} ${e.bar}`);
 for (let t = 0; t < ticks; t++) {
   while (ai < act.length && act[ai][0] <= t) {
     const a = act[ai++];
-    if (a[1] < 0) E.murmur_scatter_now(e); else E.murmur_set_param(e, a[1], a[2]);
+    if (a[1] === -2) E.murmur_clock_pulse(e);
+    else if (a[1] < 0) E.murmur_scatter_now(e); else E.murmur_set_param(e, a[1], a[2]);
   }
   E.murmur_tick(e);
   for (const ev of e.events) {
