@@ -898,13 +898,16 @@ static void flock_hold(int on)                   /* REC: the flock keeps its tun
     murmur_set_param(&flock, MP_HOLD, en_held);
 }
 
+static void wingbeat(const murmur_ev_t *ev, float vel);   /* (below the pulse) */
+static void pulse_flock(int st);
 static void flock_note(const murmur_ev_t *ev, int32_t at)
 {
     int n = (int)ev->note + 12 + 12 * par[P_BOCT], l = ev->bird % EN_NLOOP;
     float vel = (float)ev->vel * (1.0f / 127.0f);
-    if (ev->kind == MEV_CHIRP) {                 /* a bird brushing the sky's edge: a high, soft ping */
+    wingbeat(ev, vel);
+    if (ev->kind == MEV_CHIRP) {                 /* a bird brushing the sky's edge: a high, faint ping (and a wingbeat) */
         n += 12;
-        vel *= 0.5f;
+        vel *= 0.3f;
     }
     while (n > 103)
         n -= 12;
@@ -992,6 +995,7 @@ static void flock_run(uint32_t k)                /* before a chunk of k samples:
     if (flock.state == MST_SCATTER && en_flock_state != MST_SCATTER)
         en_flock_scatters++;
     en_flock_state = (uint8_t)flock.state;
+    pulse_flock(flock.state);
     flock_ground();
     en_flock_clock = (int16_t)(flock.p[MP_CLOCK] ? flock.clk_k + 1 : 0);
     en_flock_tpb = (uint16_t)murmur_ticks_per_bar(&flock);
@@ -1097,21 +1101,58 @@ static void drums_wait_step(int32_t k)          /* k samples went by: hits whose
 
 /* the grid: one call a sixteenth (MIDI clock: 6 ticks) */
 static uint32_t sixteenth;
+/* WINGBEATS: the flock's soft percussion, on the pulse's voices (its level). A chirp (a bird brushing the sky's edge):
+ * a low bird a soft thump, a high one an open hat. And the flock's own beats: in a Motif every note sung ticks a soft
+ * closed hat at that moment, so the motif's steps make a steady pattern; in Flock half of them; in Wander none */
+volatile uint32_t en_wingbeats;
+static void wingbeat(const murmur_ev_t *ev, float vel)
+{
+    if (!en_playing)
+        return;
+    if (ev->kind == MEV_CHIRP) {
+        if (ev->note - par[P_ROOT] < MURMUR_BASE_NOTE + 18)
+            drum_fire(0, 0.3f + 0.5f * vel);
+        else
+            drum_fire(2, 0.35f + 0.6f * vel);
+    } else if (ev->state == MST_MOTIF || (ev->state == MST_FLOCK && frand() < 0.5f)) {
+        drum_fire(1, 0.2f + 0.35f * vel);
+    } else {
+        return;
+    }
+    en_wingbeats++;
+}
+
+/* the flock's state, for the pulse: in a Motif the patterns firm up (home, no turning, no rests); in a Scatter they
+ * fall apart (tick) */
+static uint8_t pulse_state = MST_WANDER;
+static void pulse_flock(int st)
+{
+    if (st == MST_MOTIF && pulse_state != MST_MOTIF) {
+        drums_pattern();
+        pulse_rest = 0;
+        en_pulse_rest = 0;
+    }
+    pulse_state = (uint8_t)st;
+}
+
 static void tick(void)
 {
     int d, l;
     const float pa = fm_clampf(1.0f + 1.3f * arcm, 0.3f, 1.15f);   /* the arc: the pulse fades (never out) */
-    if ((sixteenth & 15u) == 0u) {              /* a bar: Evolve's rests and turns */
+    if ((sixteenth & 15u) == 0u) {              /* a bar: Evolve's rests and turns (not in a Motif: steady) */
         if (pulse_rest > 0)
             pulse_rest--;
-        else if (frand() < evolve * 0.015f)
+        else if (pulse_state != MST_MOTIF && frand() < evolve * 0.015f)
             pulse_rest = 2 + irand(3);           /* a short breath: 2 to 4 bars */
         en_pulse_rest = (uint8_t)(pulse_rest > 0);
-        if (frand() < evolve * 0.25f)
+        if (pulse_state != MST_MOTIF && frand() < evolve * 0.25f)
             drums_evolve();
     }
     for (d = 0; d < EN_NDRUM; d++) {
-        if (drum_pat[d] >> drum_pos[d] & 1u && !pulse_rest)
+        int hit = (int)(drum_pat[d] >> drum_pos[d] & 1u);
+        if (pulse_state == MST_SCATTER)          /* a Scatter: the patterns fall apart (as many hits, anywhere) */
+            hit = frand() * (float)EN_DRUM_N[d] < (float)drum_k[d];
+        if (hit && !pulse_rest)
             drum_hit(d, ((drum_pos[d] == 0 ? 0.95f : 0.6f) + 0.25f * frand()) * pa, (int)(sixteenth & 1u));
         en_drum_pos[d] = drum_pos[d];
         if (++drum_pos[d] >= EN_DRUM_N[d])

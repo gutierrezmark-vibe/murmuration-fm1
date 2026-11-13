@@ -118,6 +118,7 @@ extern volatile uint8_t en_flock_state;          /* 0 Wander, 1 Flock, 2 Motif, 
 extern volatile uint8_t en_flock_focus;          /* 0..100 */
 extern volatile uint8_t en_flock_phase;          /* the dawn line, 0..255 across a bar */
 extern volatile int16_t en_flock_clock;          /* on a MIDI clock: the pulse in the flock's bar + 1 (1..96); 0 own tempo */
+extern volatile uint32_t en_wingbeats;           /* Wingbeats played since start (for tests) */
 extern volatile uint8_t en_bass_pc;              /* the bass's pitch class */
 extern volatile uint8_t en_ground;               /* Ground: the bass on the motif's note (its pitch class + 1); 0 the chord's */
 extern volatile uint16_t en_flock_tpb;           /* the flock's bar in ms (its tempo, or the clock's measured) */
