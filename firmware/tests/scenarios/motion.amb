@@ -1,11 +1,15 @@
 # freeze, next chord, stop and rest, save and reboot
 wait 2000
+press HOME
 tap REC
+release HOME
 wait 50
 expect frozen 1
 shot frozen.png
 wait 3000
+press HOME
 tap REC
+release HOME
 wait 50
 expect frozen 0
 # the next chord comes on the bar

@@ -47,6 +47,8 @@ int app_expect(const char *what, int *got)
                 g += en_loop_note[l][i] >= 0;
     } else if (!strcmp(what, "flocknotes"))     /* Murmuration: notes the flock has sung */
         g = (int)en_flock_notes;
+    else if (!strcmp(what, "held"))               /* the motif held (REC) */
+        g = en_held;
     else if (!strcmp(what, "flockseed"))          /* the seed the flock grew from (the preset's) */
         g = (int)en_flock_seed;
     else if (!strcmp(what, "flockstate"))         /* 0 Wander, 1 Flock, 2 Motif, 3 Scatter */

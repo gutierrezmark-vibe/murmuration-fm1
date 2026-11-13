@@ -77,7 +77,8 @@ void en_freeze(int on);
 void en_seed(uint32_t s);                      /* stir some entropy into the generators */
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
-void en_scatter(void);                         /* Murmuration: a gust scatters the flock */
+void en_scatter(void);                         /* Murmuration: a gust scatters the flock (not while the motif is held) */
+void en_hold(int on);                          /* Murmuration: hold the motif: the flock keeps its tune */
 /* MIDI clock in (as FoMni): ticks drive the 1/16 grid (6 a step) while they keep coming */
 enum { EN_CLK_TICK, EN_CLK_START, EN_CLK_CONTINUE, EN_CLK_STOP };
 void en_clock(int msg);
@@ -89,7 +90,7 @@ void en_render(int32_t *out_lr, uint32_t n, uint32_t gain_q12);
 void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2);
 
 /* state for the screen (UI) */
-extern volatile uint8_t en_playing, en_frozen, en_ext;
+extern volatile uint8_t en_playing, en_frozen, en_ext, en_held;   /* en_held: the motif held (REC) */
 extern volatile uint8_t en_chord[EN_NPAD];     /* the chord's notes (MIDI), pad voices' targets */
 extern volatile uint8_t en_chord_root;         /* the chord's root, MIDI pitch class 0..11 */
 extern volatile uint8_t en_chord_n;            /* its distinct tones: 3 or 4 */

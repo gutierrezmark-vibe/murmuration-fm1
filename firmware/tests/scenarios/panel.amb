@@ -1,0 +1,91 @@
+# Murmuration's panel (plan/game-plan.md decision 4): ALGORITHM = Birds, SELECT = Harmony (HOME + SELECT the
+# tempo), GLO + KNOB 1 = Altitude, SCL = the next scale, HOME again = the Tide page, REC = hold the motif
+# (HOME + REC = freeze), FX held = Scatter (not while the motif is held), a tap of FX = the Space page
+wait 300
+expect view 0
+expect par32 8
+# ALGORITHM: the birds (1..8)
+turn ALGO -3
+expect par32 5
+wait 3000
+expect birds >3
+turn ALGO 9
+expect par32 8
+# SELECT: Harmony, the page stays
+expect par34 85
+turn SELECT -5 100
+expect par34 80
+expect view 0
+# HOME + SELECT: the tempo; HOME's release opens no page
+tap ENV
+press HOME
+turn SELECT 4 100
+release HOME
+expect par18 100
+expect view 1
+# GLO + KNOB 1: Altitude, from any page; GLO's release opens no page (the Pad's Level is untouched)
+press GLO
+turn K1 -10 100
+release GLO
+expect par33 50
+expect par0 60
+expect view 1
+# GLO alone: the Setup page
+tap GLO
+expect view 7
+# SCL: the next scale; its help card
+tap SEL
+expect par20 2
+expect pool 0x5AB
+press SEL
+wait 1000
+shot help_scl.png
+release SEL
+expect par20 2
+# HOME: the Sky; again: the Tide; again: the Sky
+tap HOME
+expect view 0
+tap HOME
+expect view 5
+tap HOME
+expect view 0
+# REC: hold the motif; a held motif does not scatter; REC again lets go; then FX held scatters
+tap REC
+wait 50
+expect held 1
+press FX
+wait 700
+release FX
+wait 100
+expect flockstate <3
+expect view 0
+shot held.png
+tap REC
+wait 50
+expect held 0
+press FX
+wait 700
+release FX
+wait 100
+expect flockstate 3
+expect view 0
+# HOME + REC: AMB-1's freeze, not the hold
+press HOME
+tap REC
+release HOME
+wait 50
+expect frozen 1
+expect held 0
+expect view 0
+press HOME
+tap REC
+release HOME
+wait 50
+expect frozen 0
+# a new preset is a new flock: nothing held
+tap REC
+wait 50
+expect held 1
+turn PRESET 1
+wait 50
+expect held 0

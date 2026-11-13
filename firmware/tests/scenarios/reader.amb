@@ -24,8 +24,8 @@ wait 300
 said Lights Keys
 spin K4 -1
 wait 300
-# SELECT turns the pages
-turn SELECT -1
+# FX (a tap): the Space page
+tap FX
 wait 300
 said Space page: Echo 40, Echo time 1/2., Reverb 60, Size 75
 spin K2 -1
@@ -54,11 +54,22 @@ tapkey b3
 said REMOVED C#
 tapkey w5
 said THE ROOT STAYS (SETUP)
-# the encoders: the mode, the piece (with its key and tempo)
-turn ALGO 1
-said MODE Phrygian
+# the panel: SCL the next scale (round to Dorian again), ALGORITHM the birds, SELECT Harmony, PRESETS the preset
+# (with its key and tempo)
+tap SEL
+said SCALE Phrygian
+tap SEL
+tap SEL
+tap SEL
+tap SEL
+tap SEL
+tap SEL
+tap SEL
+said SCALE Dorian
 turn ALGO -1
-said MODE Dorian
+said BIRDS 7
+turn SELECT -2
+said HARMONY 83
 turn PRESET 1
 said PRESET Heron, F Lydian, tempo 60
 wait 300
@@ -68,8 +79,16 @@ said PRESET Starling, D Dorian, tempo 98
 wait 300
 # the buttons' messages, said once
 tap REC
-said FREEZE ON
+said MOTIF HELD
 tap REC
+said MOTIF LET GO
+press HOME
+tap REC
+release HOME
+said FREEZE ON
+press HOME
+tap REC
+release HOME
 said FREEZE OFF
 tap PLAY
 said RESTING
@@ -94,7 +113,7 @@ tap SAVE
 said SAVED
 press REC
 wait 1000
-said REC button. FREEZE: THE CHORD HOLDS AND THE REVERB RINGS ON. AGAIN: THAW
+said REC button. HOLD THE MOTIF: THE FLOCK KEEPS ITS TUNE. AGAIN: LET GO
 release REC
 wait 100
 # the chord moving (on the bar after EDIT): queued, said after what is being said

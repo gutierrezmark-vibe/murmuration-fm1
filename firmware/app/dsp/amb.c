@@ -292,7 +292,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_SCATTER };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_SCATTER, C_HOLD };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -315,9 +315,10 @@ void en_panic(void) { post(C_PANIC, 0, 0); }
 void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
 void en_scatter(void) { post(C_SCATTER, 0, 0); }
+void en_hold(int on) { post(C_HOLD, on != 0, 0); }
 
 /* -------------------------------------------------------------- state --- */
-volatile uint8_t en_playing, en_frozen, en_ext;
+volatile uint8_t en_playing, en_frozen, en_ext, en_held;
 volatile uint8_t en_chord[EN_NPAD], en_chord_root, en_chord_n;
 volatile float en_drift, en_pad_level, en_bass_level;
 volatile uint8_t en_loop_pos[EN_NLOOP];
@@ -864,10 +865,16 @@ static void flock_reset(uint32_t seed)           /* a new flock (a new preset: i
     unsigned i;
     murmur_init(&flock, seed);
     en_flock_seed = seed;
+    en_held = 0;                                 /* a new flock: nothing held yet */
     for (i = 0; i < sizeof FP; i++)
         flock_param(FP[i]);
     flock_scale();
     flock_acc = 0;
+}
+
+static void flock_hold(int on)                   /* REC: the flock keeps its tune (murmur.c MP_HOLD) */
+{
+    en_held = (uint8_t)(on != 0);
 }
 
 static void flock_note(const murmur_ev_t *ev, int32_t at)
@@ -1566,6 +1573,7 @@ static void drain(void)
         case C_PANIC: quiet(); break;
         case C_REGROW: regrow(); break;
         case C_SCATTER: murmur_scatter_now(&flock); break;
+        case C_HOLD: flock_hold(a); break;
         }
     }
 }

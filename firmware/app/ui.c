@@ -1,25 +1,29 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal */
 /* AMB-1 UI: the panel and the screen. Part of the unity build (after gfx.c and project.c); the host
- * simulator includes it too.
+ * simulator includes it too. Murmuration's panel (plan/game-plan.md, decision 4):
  *
- *   keys           the scale: each key adds or removes its note from the pool (the root stays)
- *   PLAY           the garden grows / rests        ARP   the next chord, now
- *   REC            FREEZE: the chord holds, the reverb rings on    OCT- / OCT+   the bells' octave
- *   ENV            the pad's colour: Rhodes / Voices (lit: Voices), kept with the piece
- *   SELECT tempo   ALGORITHM mode (loads a pool)   PRESETS the piece (Root is on the Setup page)
- *   HOME SEQ FX SEL GLO   the pages: LAYERS, MOTION, SPACE, TONE, SETUP (EDIT steps through them)
+ *   keys           the scale: each key adds or removes its note from the pool (the root stays); the flock sings
+ *                  exactly the pool's notes
+ *   PLAY           the flock sings / rests          EDIT  the next chord (the pad's), on the bar
+ *   REC            hold the motif: the flock keeps its tune (again: let go)   HOME + REC  FREEZE (AMB-1's)
+ *   SCL            the next scale (AMB-1's modes)   OCT- / OCT+   the bells' octave
+ *   SELECT         Harmony; with HOME held, the tempo
+ *   ALGORITHM      Birds (how many)                 PRESETS  the preset (Root is on the Setup page)
+ *   GLO + KNOB 1   Altitude
+ *   HOME ENV ARP LFO SEQ FX GLO   the pages: Sky, Pad, Birds, Bass, Pulse, Space, Setup; HOME again: Tide
+ *   FX held        Scatter! (a tap: the Space page)
  *   KNOB 1-4       the page's four values
  *   SAVE           saves (it also saves by itself a few seconds after a change, while resting);
- *                  held 1.5 s: the piece back to its recipe */
+ *                  held 1.5 s: the preset back to its recipe */
 #include "fastmath.h"
 
-/* the pages, one a layer (a button each); SELECT steps through them in this order */
-/* Murmuration: the Garden's knobs steer the flock; Bells is the Birds page; Tide (SELECT only) keeps AMB-1's
- * Evolve, Motion, Drift and the bells' tone */
+/* the pages, one a layer (a button each) */
+/* Murmuration: the Garden's knobs steer the flock (Sky); Bells is the Birds page; Tide (HOME on the Sky page)
+ * keeps AMB-1's Evolve, Motion, Drift and the bells' tone */
 enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_TIDE, V_SPACE, V_SETUP, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Sky", "Pad", "Birds", "Bass", "Pulse", "Tide", "Space", "Setup"};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, NB, B_FX, B_GLO};   /* NB: no button */
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, NB, B_FX, B_GLO};   /* NB: HOME again */
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
@@ -280,7 +284,7 @@ static void set_mode(int m)
     proj.pool = EN_MODE_POOL[m];
     en_set(P_MODE, m);
     en_pool(proj.pool);
-    say("MODE", EN_MODE_NAME[m]);
+    say("SCALE", EN_MODE_NAME[m]);
     mark_dirty();
 }
 
@@ -305,6 +309,10 @@ static void set_view(int v)
 static void button(int b)
 {
     int v;
+    if (b == B_HOME && (ui.view == V_GARDEN || ui.view == V_TIDE)) {   /* HOME on the Sky page: the Tide page */
+        set_view(ui.view == V_GARDEN ? V_TIDE : V_GARDEN);
+        return;
+    }
     for (v = 0; v < NVIEWS; v++)                 /* a page's button: its page */
         if (VIEW_BTN[v] == b) {
             set_view(v);
@@ -314,6 +322,9 @@ static void button(int b)
     case B_EDIT:
         en_next();
         say("NEXT CHORD", en_playing ? "ON THE BAR" : 0);
+        break;
+    case B_SEL:                                  /* SCL: the next scale */
+        set_mode(proj.par[P_MODE] + 1);
         break;
     case B_PLAY:
         sp_tp.playing = !en_playing;
@@ -328,8 +339,14 @@ static void button(int b)
         }
         break;
     case B_REC:
-        say("FREEZE", en_frozen ? "OFF" : "ON");
-        en_freeze(!en_frozen);                   /* the engine takes it at its next block */
+        if (ui.btn >> B_HOME & 1u) {             /* HOME + REC: AMB-1's freeze (the chord holds, the reverb rings on) */
+            ui.btn_used |= 1u << B_HOME;
+            say("FREEZE", en_frozen ? "OFF" : "ON");
+            en_freeze(!en_frozen);               /* the engine takes it at its next block */
+        } else {                                 /* hold the motif: the flock keeps its tune */
+            say("MOTIF", en_held ? "LET GO" : "HELD");
+            en_hold(!en_held);
+        }
         break;
     case B_OCTDN: case B_OCTUP:
         knob_set(P_BOCT, proj.par[P_BOCT] + (b == B_OCTUP ? 1 : -1));
@@ -367,7 +384,7 @@ static void midi_in(void)
 
 /* HELP CARDS (X0X's): hold one button alone for HELP_HOLD and a card says what it does. A key, a
  * turn or another button puts it away; letting go after its card does nothing else. PLAY acts on
- * its press, and SEL has no job here: neither has a card. */
+ * its press: it has no card. */
 #define HELP_HOLD 900u
 #define RESET_HOLD 1500u
 #define SCATTER_HOLD 450u                      /* FX held this long: Scatter (before its help card) */
@@ -384,7 +401,7 @@ static void help_tick(uint32_t btn, uint32_t keys)
     if (!btn || (btn & (btn - 1u)) || keys)
         return;
     for (i = 0; i < NB; i++)
-        if (btn == 1u << i && i != B_PLAY && i != B_SEL && !(ui.btn_used & btn) && now - ui.down_t[i] >= HELP_HOLD &&
+        if (btn == 1u << i && i != B_PLAY && !(ui.btn_used & btn) && now - ui.down_t[i] >= HELP_HOLD &&
             (int32_t)(ui.turn_t - ui.down_t[i]) <= 0) {
             ui.help = (uint8_t)(i + 1);
             ui.btn_used |= btn;                  /* its release now does nothing */
@@ -420,24 +437,25 @@ static void input(void)
     if (btn || keys || ch)
         ui.act_t = plat_ms();
     midi_in();
-    if ((e = plat_enc(EN_SELECT)) != 0) {        /* SELECT: the pages; with HOME held, the tempo */
+    if ((e = plat_enc(EN_SELECT)) != 0) {        /* SELECT: Harmony; with HOME held, the tempo */
+        char t[8];
         if (btn >> B_HOME & 1u) {
             turn(EN_SELECT, P_TEMPO, e);
             ui.btn_used |= 1u << B_HOME;
-            {
-                char t[8];
-                itoa_u((uint32_t)proj.par[P_TEMPO], t);
-                say("TEMPO", t);
-            }
+            itoa_u((uint32_t)proj.par[P_TEMPO], t);
+            say("TEMPO", t);
         } else {
-            int v = (int)ui.view + (e > 0 ? 1 : -1);
-            if (v >= 0 && v < NVIEWS)
-                set_view(v);
+            turn(EN_SELECT, P_HARMONY, e);
+            itoa_u((uint32_t)proj.par[P_HARMONY], t);
+            say("HARMONY", t);
         }
         ui.turn_t = plat_ms();
     }
-    if ((e = plat_enc(EN_ALGO)) != 0) {
-        set_mode(proj.par[P_MODE] + (e > 0 ? 1 : -1));
+    if ((e = plat_enc(EN_ALGO)) != 0) {          /* ALGORITHM: the Birds */
+        char t[8];
+        knob_set(P_BIRDS, proj.par[P_BIRDS] + (e > 0 ? 1 : -1));
+        itoa_u((uint32_t)proj.par[P_BIRDS], t);
+        say("BIRDS", t);
         ui.turn_t = plat_ms();
     }
     if ((e = plat_enc(EN_PRESET)) != 0) {
@@ -446,11 +464,15 @@ static void input(void)
     }
     if ((btn >> B_FX & 1u) && !(ui.btn_used >> B_FX & 1u) && plat_ms() - ui.down_t[B_FX] > SCATTER_HOLD) {
         ui.btn_used |= 1u << B_FX;             /* held: a gust scatters the flock (its release opens no page) */
-        en_scatter();
-        say("SCATTER", 0);
+        if (en_held) {
+            warn("MOTIF HELD", "REC LETS GO");  /* a held motif does not scatter */
+        } else {
+            en_scatter();
+            say("SCATTER", 0);
+        }
     }
     if ((btn >> B_SAVE & 1u) && !ui.reset_done && plat_ms() - ui.down_t[B_SAVE] > RESET_HOLD) {
-        ui.reset_done = 1;                     /* held: the piece back to its recipe (not saved) */
+        ui.reset_done = 1;                     /* held: the preset back to its recipe (not saved) */
         ui.btn_used |= 1u << B_SAVE;
         ui.help = 0;
         project_piece_reset();
@@ -461,6 +483,15 @@ static void input(void)
     }
     for (i = 0; i < 4; i++)
         if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
+            if (i == 0 && (btn >> B_GLO & 1u)) {  /* GLO held + KNOB 1: Altitude (GLO's release opens no page) */
+                char t[8];
+                ui.btn_used |= 1u << B_GLO;
+                turn(EN_K1, P_ALT, e);
+                itoa_u((uint32_t)proj.par[P_ALT], t);
+                say("ALTITUDE", t);
+                ui.act_t = ui.turn_t = plat_ms();
+                continue;
+            }
             turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
             ui.touched = (int8_t)i;
             ui.touch_until = plat_ms() + 1200u;
@@ -921,22 +952,23 @@ static void draw_pulse(void)                     /* right: the three Euclidean r
 /* a button's card (help_tick): its name, then what it does, in the garden's place. A line starting with a
  * space goes on from the one before (a screen reader joins them: sp_line) */
 #define HELP_LINES 4
-static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
+static const char *const BTN_LABEL[NB] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                           "PLAY", "REC", "OCT-", "OCT+"};
 static int help_lines(int b, const char *l[HELP_LINES])
 {
     int n = 0;
 #define L(t) (l[n++] = (t))
     switch (b) {
-    case B_HOME: L("THE SKY: THE FLOCK"); L("SETTLE, SLIP, GROW, WIND"); L("+ SELECT: TEMPO"); break;
+    case B_HOME: L("THE SKY: SETTLE, SLIP,"); L(" GROW, WIND. AGAIN: TIDE"); L("+ SELECT: TEMPO"); L("+ REC: FREEZE"); break;
+    case B_SEL: L("THE NEXT SCALE"); L("(THE KEYS: YOUR OWN)"); break;
     case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L("COLOUR"); break;
     case B_ARP: L("THE BIRDS"); L("LEVEL, BIRDS, ALTITUDE,"); L("HARMONY"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
-    case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE"); break;
-    case B_GLO: L("SETUP"); L("ROOT, TUNE, MIDI OUT, LIGHTS"); break;
+    case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE. HELD: SCATTER"); break;
+    case B_GLO: L("SETUP"); L("ROOT, TUNE, MIDI OUT, LIGHTS"); L("HELD + KNOB 1: ALTITUDE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
-    case B_REC: L("FREEZE: THE CHORD HOLDS"); L(" AND THE REVERB RINGS ON"); L("AGAIN: THAW"); break;
+    case B_REC: L("HOLD THE MOTIF: THE FLOCK"); L(" KEEPS ITS TUNE"); L("AGAIN: LET GO"); break;
     case B_OCTDN: L("THE BELLS AN OCTAVE DOWN"); L("WITH OCT+, 5 S: UPDATE MODE"); break;
     case B_OCTUP: L("THE BELLS AN OCTAVE UP"); L("WITH OCT-, 5 S: UPDATE MODE"); break;
     case B_SAVE: L("SAVES ALL EIGHT PRESETS"); L("KEEP HOLDING: THE PRESET"); L(" BACK TO ITS RECIPE"); break;
@@ -1068,9 +1100,11 @@ static void leds(void)
     uint32_t b = 0, k = 0, i, ap = pool_abs();
     if (VIEW_BTN[ui.view] < NB)
         b |= 1u << VIEW_BTN[ui.view];
+    else if (ui.view == V_TIDE)                  /* the Tide page: HOME's second page */
+        b |= 1u << B_HOME;
     if (en_playing)
         b |= 1u << B_PLAY;
-    if (en_frozen)
+    if (en_held)                                 /* REC: the motif held */
         b |= 1u << B_REC;
     if (proj.leds)
         for (i = 0; i < NKEYS; i++)
@@ -1261,6 +1295,8 @@ static void sp_garden(void)
     }
     if (en_pulse_rest && proj.par[P_PULSE])
         sp_cat(". Pulse resting");
+    if (en_held)
+        sp_cat(". Motif held");
 }
 
 /* a help card: its button, then its lines ("ENV button. THE PAD. LEVEL, SWELL, BRIGHT, COLOUR") */
@@ -1417,9 +1453,10 @@ static void speak_dump(void)
 {
     static const char *const MSG[][2] = {{"UPDATE MODE IN", "3.."}, {"UPDATE MODE", "CANCELLED"},
                                          {"NEXT CHORD", "ON THE BAR"}, {"NEXT CHORD", 0}, {"RESTING", 0},
-                                         {"GROWING", 0}, {"FREEZE", "ON"}, {"FREEZE", "OFF"}, {"SAVED", 0}};
+                                         {"GROWING", 0}, {"FREEZE", "ON"}, {"FREEZE", "OFF"}, {"SAVED", 0},
+                                         {"MOTIF", "HELD"}, {"MOTIF", "LET GO"}, {"SCATTER", 0}};
     static const char *const WARN[][2] = {{"THE ROOT STAYS", "(SETUP)"}, {"3 NOTES", "AT LEAST"},
-                                          {"NOT SAVED", "FLASH ERROR"}};
+                                          {"NOT SAVED", "FLASH ERROR"}, {"MOTIF HELD", "REC LETS GO"}};
     project_t keep = proj;
     uint8_t keep_view = ui.view, keep_help = ui.help, keep_dirty = ui.dirty, keep_play = sp_tp.playing;
     uint8_t keep_ext = en_ext, keep_frozen = en_frozen, keep_rest = en_pulse_rest;
@@ -1496,7 +1533,7 @@ static void speak_dump(void)
         sp_print("MSG", t);
     }
     for (x = 0; x < EN_NMODES; x++) {
-        msg_text("MODE", EN_MODE_NAME[x], t);
+        msg_text("SCALE", EN_MODE_NAME[x], t);
         sp_print("MSG", t);
     }
     for (x = -2; x <= 2; x++) {
@@ -1509,6 +1546,16 @@ static void speak_dump(void)
         char o[8];
         itoa_u((uint32_t)x, o);
         msg_text("TEMPO", o, t);
+        sp_print("MSG", t);
+        msg_text("HARMONY", o, t);                   /* SELECT, GLO + KNOB 1, ALGORITHM: the same way */
+        sp_print("MSG", t);
+        msg_text("ALTITUDE", o, t);
+        sp_print("MSG", t);
+    }
+    for (x = 1; x <= 8; x++) {
+        char o[8];
+        itoa_u((uint32_t)x, o);
+        msg_text("BIRDS", o, t);
         sp_print("MSG", t);
     }
     for (x = 0; x < NPIECES; x++) {

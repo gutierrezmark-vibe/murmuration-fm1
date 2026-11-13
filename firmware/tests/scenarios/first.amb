@@ -31,7 +31,13 @@ shot space.png
 tap GLO
 wait 100
 shot setup.png
-# SELECT steps through the pages, from the last back to the first
-turn SELECT -7 100
+# HOME: the Sky page; again: the Tide page; again: the Sky
+tap HOME
+expect view 0
+tap HOME
+wait 100
+expect view 5
+shot tide.png
+tap HOME
 expect view 0
 tap HOME
