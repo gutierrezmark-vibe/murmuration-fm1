@@ -1,0 +1,3 @@
+[submodule "firmware/base"]
+	path = firmware/base
+	url = https://github.com/charlesvestal/fm1-base
