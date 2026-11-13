@@ -12,6 +12,8 @@ What it does on top of a plain static server:
   * adds every .fwsc in my-firmware/ to the top of the page's firmware list (firmwares.json),
     under an id that includes the file's fingerprint, e.g. "my-murmur-1a2b3c4d". The page keeps a
     package's bytes by id, so a rebuilt file gets a new id and is never played from a stale copy;
+  * serves the project's ui/ at /ui/ and research/generative-lab/ at /research/generative-lab/, so the
+    Murmuration page runs at /ui/mockup/index.html with its "Real firmware" toggle (same origin as the emulator);
   * /?fw=my-murmur (no fingerprint) redirects to the newest build of my-firmware/murmur.fwsc, so
     one bookmark always plays the latest build. Other parameters (&script=, &mhz=, &embed=1) are kept.
 """
@@ -30,6 +32,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(HERE, "site")
 MINE = os.path.join(HERE, "my-firmware")
 MINE_URL = "/my-firmware/"
+ROOT = os.path.dirname(HERE)
+# Extra folders of the project, served at the same paths they have on disk, so the browser version of
+# Murmuration (ui/mockup/index.html) and the engine it loads by relative path (../../research/generative-lab/)
+# both work from this server. Same origin as the emulator, so the page can show it in an iframe.
+MOUNTS = [
+    ("/ui/", os.path.join(ROOT, "ui")),
+    ("/research/generative-lab/", os.path.join(ROOT, "research", "generative-lab")),
+    (MINE_URL, MINE),
+]
 
 TYPES = {
     ".wasm": "application/wasm",
@@ -102,12 +113,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         p = urllib.parse.urlsplit(path).path
-        if p.startswith(MINE_URL):
-            rel = urllib.parse.unquote(p[len(MINE_URL):])
-            full = os.path.realpath(os.path.join(MINE, rel))
-            if full == os.path.realpath(MINE) or full.startswith(os.path.realpath(MINE) + os.sep):
-                return full
-            return os.path.join(SITE, "__nope__")
+        for url, folder in MOUNTS:
+            if p.startswith(url):
+                rel = urllib.parse.unquote(p[len(url):])
+                base = os.path.realpath(folder)
+                full = os.path.realpath(os.path.join(base, rel))
+                if full == base or full.startswith(base + os.sep):   # never step outside the folder
+                    if os.path.isdir(full) and os.path.isfile(os.path.join(full, "index.html")):
+                        return os.path.join(full, "index.html")
+                    return full
+                return os.path.join(SITE, "__nope__")
         return super().translate_path(path)
 
     def do_GET(self):
@@ -160,6 +175,7 @@ def main():
     url = "http://127.0.0.1:%d" % server.server_address[1]
     print("FM-1 emulator running at " + url, flush=True)
     print("Own firmware folder: " + MINE, flush=True)
+    print("Murmuration browser version: " + url + "/ui/mockup/index.html", flush=True)
     if args.open is not None:
         target = url + args.open
         threading.Timer(0.5, lambda: os.system("open -a Safari '%s'" % target.replace("'", ""))).start()

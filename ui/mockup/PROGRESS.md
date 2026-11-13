@@ -15,3 +15,8 @@ One line per step (newest last). Backups of the old mockup: *.backup-20261113-08
 - 08:56 smoke test passes (all checks); note: only Heron reaches all 4 states with the presets as written
 - 08:57 smoke test now also runs sky.js/panel.js/ui.js in a fake DOM (every button, knob, page, preset, 9000+ frames): passes. Headless Chrome is blocked by the sandbox, so no real render here.
 - 08:57 removed the last old-name wording (caption 'drift')
+- 09:10 emulator/serve.py: also serves ui/ at /ui/ and research/generative-lab/ at /research/generative-lab/ (folder-safe), prints the Murmuration URL; parses on /usr/bin/python3; path mapping tested
+- 09:10 final pass: smoke test all PASS (1 note: only Heron reaches Motif with the presets as written); no old control names left in the page; live server and headless Chrome can't run in this sandbox (sockets blocked). Done.
+- 09:13 lead's Safari screenshot (1579 wide, about 720 tall page): motif caption hits PRESETS, FM-1 note drawn over the panel, Fireflies card clipped, a hard-edged box behind the dawn line. Backed up style.css, sky.js, index.html, ui.js as *.backup-20261113-091309.*
+- 09:13 index.html/ui.js: FM-1 note removed from under the drawn panel (now a tooltip; shown only in Real firmware mode), shorter Motif caption
+- 09:14 style.css: page is at least 760 px tall and scrolls below that (panels now inside the page, not pinned to the window); bottom band 232 px (204 px under 880 px tall) with separate rows for the motif ribbon and presets/knobs; LCD sized from the page height so LCD + panel drawing fit; sky.js measures the page and draws the dawn afterglow as soft strips. Smoke test passes.

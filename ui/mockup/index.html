@@ -41,9 +41,9 @@
     <button id="fwToggle" class="chip" aria-pressed="false" title="Swap the drawing for the live emulator running the real Murmur firmware">Real firmware</button>
     <small id="fwInfo"></small>
   </div>
-  <div id="device" class="device"></div>
+  <div id="device" class="device" title="The real FM-1 layout. Click the panel to open it big and play it."></div>
   <div id="fwSlot" class="fwslot" hidden></div>
-  <p class="note" id="devNote">The real FM-1 layout: 240×240 colour screen, 7 knobs, 14 lit buttons, 27 lit keys. Click it to open it big and play it.</p>
+  <p class="note" id="devNote" hidden></p>
 </aside>
 
 <aside class="right glass" aria-label="Pages">
@@ -73,7 +73,7 @@
 
 <footer class="dock glass">
   <div class="ribbonrow">
-    <div class="ptitle">Motif <span>the flock’s memory, one cell per step</span></div>
+    <div class="ptitle" title="The flock’s memory: one cell per step, 16 steps per bar">Motif <span>the flock’s memory</span></div>
     <div id="ribbon" class="ribbon"></div>
     <div class="lockmeter"><small>Lock</small><div class="bar"><i id="lockBar"></i></div><output id="lockPct">0%</output></div>
   </div>
