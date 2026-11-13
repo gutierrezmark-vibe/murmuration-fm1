@@ -30,7 +30,10 @@ I'm Mark. We're building **Murmuration**, a generative "flocking notes" custom f
 - **In progress when the session ended:** a "Firmware Pipeline" agent was doing:
   - **Step A:** copy AMB-1 into `firmware/` as "murmur" with its own firmware identity, add `.github/workflows/firmware.yml` to build `murmur.fwsc` on every push, then test it with `emulator/tools/listen.mjs`.
   - **Step B:** port the Murmur engine to C (`firmware/app/murmur/`), checked against the JS engine, and swap it in for AMB-1's music brain, keeping AMB-1's voices, reverb and echo.
-  - Check `firmware/NOTES.md`, the git log and the Actions runs to see how far it got, then continue.
+  - **It stopped early, during Step A.** AMB-1's files are copied into `firmware/` but **not committed**, and `firmware/NOTES.md` doesn't exist yet.
+  - The fm1-base submodule (`firmware/base`, plus `.gitmodules`) did get committed and pushed. Re-check that it's pinned to the commit AMB-1 uses (`git -C vendor/community/fm1-amb submodule status`).
+  - The workflow and the rename to "murmur" haven't been done yet.
+  - Resume Step A from there.
 - **My FM-1 arrives next week.** Before it does, I'd like a Murmur `.fwsc` that plays in the emulator, and a measured CPU budget.
 
 **Next up after the firmware pipeline:**
