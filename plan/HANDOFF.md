@@ -7,7 +7,7 @@ I'm Mark. We're building **Murmuration**, a generative "flocking notes" custom f
 
 **Read first, in this order:**
 1. `plan/game-plan.md`: the concept, decisions, control names, sound design (Voice, Layers, Effects, CPU budget), roadmap and open questions.
-2. `firmware/NOTES.md`: the firmware agent's progress log, if it exists. Then check the latest GitHub Actions run: `gh run list -R gutierrezmark-vibe/murmuration-fm1`.
+2. `firmware/NOTES.md`: the firmware progress log. Then check the latest GitHub Actions run: `gh run list -R gutierrezmark-vibe/murmuration-fm1`.
 3. Reference docs as needed:
    - `research/official-sdk.md`
    - `research/community-firmwares.md`
@@ -27,13 +27,21 @@ I'm Mark. We're building **Murmuration**, a generative "flocking notes" custom f
   - Knobs: KNOB1 Settle, KNOB2 Slip, KNOB3 Grow, KNOB4 Wind, SELECT Harmony, PRESETS Seed, ALGORITHM Birds, GLO+KNOB1 Altitude.
   - FX button = effects page; **hold FX = Scatter**.
   - Builds run on GitHub Actions via the shared builder `zvenson/fm1-build`, because a local build on this Mac is blocked (no Docker, and `pkgman.jieliapp.com` / `gitee.com` are blocked).
-- **In progress when the session ended:** a "Firmware Pipeline" agent was doing:
-  - **Step A:** copy AMB-1 into `firmware/` as "murmur" with its own firmware identity, add `.github/workflows/firmware.yml` to build `murmur.fwsc` on every push, then test it with `emulator/tools/listen.mjs`.
-  - **Step B:** port the Murmur engine to C (`firmware/app/murmur/`), checked against the JS engine, and swap it in for AMB-1's music brain, keeping AMB-1's voices, reverb and echo.
-  - **It stopped early, during Step A.** AMB-1's files are copied into `firmware/` but **not committed**, and `firmware/NOTES.md` doesn't exist yet.
-  - The fm1-base submodule (`firmware/base`, plus `.gitmodules`) did get committed and pushed. Re-check that it's pinned to the commit AMB-1 uses (`git -C vendor/community/fm1-amb submodule status`).
-  - The workflow and the rename to "murmur" haven't been done yet.
-  - Resume Step A from there.
+- **Firmware pipeline: DONE (13 Nov, second session).** Details in `firmware/NOTES.md`.
+  - **Step A:** AMB-1 forked into `firmware/` as Murmur (own ID FM-1_6876, own save tag), fm1-base pinned to AMB-1's commit.
+    `.github/workflows/firmware.yml` builds `murmur.fwsc` on every push (~2-3 min) and runs all tests.
+    Not the shared fm1-build workflow: its signing step only works on public repos. Use it for public releases later.
+  - **Getting a build onto this Mac:** artifact downloads are blocked here, so each main build is also posted to a
+    private rolling pre-release "dev": `gh release download dev -R gutierrezmark-vibe/murmuration-fm1 -D /tmp/murmur-dl`,
+    then copy `murmur.fwsc` into `emulator/my-firmware/`.
+  - **Step B:** the Murmur engine in C (`firmware/app/murmur/`), checked note for note against the JS twin
+    (`firmware/tests/host/murmur_compare.sh`). The flock rings AMB-1's bells; pad, bass, pulse, echo and reverb are AMB-1's.
+    Sky page (HOME): Settle, Slip, Grow, Wind. Birds page (ARP): Level, Birds, Altitude, Harmony. Hold FX = Scatter.
+    The screen shows a night-sky panel with the birds, the dawn line and the constellation.
+  - **Emulator:** it plays; Wander, Flock, Motif and Scatter all show up. **CPU: 36% at defaults, about 40% at the
+    busiest settings** (AMB-1 alone: 25%). The budget is fine, but needs confirming on the real FM-1.
+  - Still to do on the firmware: the agreed panel map (ALGORITHM = Birds, SELECT = Harmony, PRESETS = Seed,
+    GLO+KNOB1 = Altitude), the flock following custom key scales, MIDI clock for the flock, Ground/Wingbeats, Mood link.
 - **My FM-1 arrives next week.** Before it does, I'd like a Murmur `.fwsc` that plays in the emulator, and a measured CPU budget.
 
 **Next up after the firmware pipeline:**

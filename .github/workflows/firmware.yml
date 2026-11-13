@@ -71,8 +71,7 @@ jobs:
           cp app/build/murmur.fwsc app/build/murmur.bin app/build/firmware.json ../out/
           ( cd ../out && sha256sum * | tee SHA256SUMS )
 
-      - name: Tests (AMB-1's suite, adapted; not blocking yet)
-        continue-on-error: true
+      - name: Tests (AMB-1's suite adapted, the flock, C vs JS)
         run: sh tests/run_tests.sh
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
