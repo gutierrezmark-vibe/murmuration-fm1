@@ -28,6 +28,8 @@ enum { MST_WANDER, MST_FLOCK, MST_MOTIF, MST_SCATTER, MST_COUNT };
 enum { MEV_SING, MEV_CHIRP };
 enum { MP_SETTLE, MP_SLIP, MP_GROW, MP_BIRDS, MP_WIND, MP_ALTITUDE, MP_HARMONY, MP_SPIN, MP_SCALE, MP_ROOT, MP_STEPS,
        MP_MASK,          /* the pool mask: bit i = root + i semitones (the root always in); default all 12 (0xFFF) */
+       MP_HOLD,          /* hold the motif (0/1, default 0): no scatter; the slots sounding when it was held are never
+                          * forgotten or overwritten, no new notes are written (hatchlings still come and go) */
        MP_COUNT };
 #define MURMUR_MASK_ALL 0xFFF
 #define MURMUR_MASK_W   96   /* a note the player put in that the scale lacks (weight <= 32) counts as this weight */
@@ -70,6 +72,7 @@ typedef struct murmur_t {
     murmur_ev_t   ev[MURMUR_MAX_EVENTS];                   /* ring, oldest first */
     uint8_t  ev_head, ev_count;
     uint8_t  wt[12];                   /* the weights in use: the scale's, through the pool mask */
+    uint16_t hold_mask;                /* the slots sounding when the motif was held (bit k: slot k) */
 } murmur_t;
 
 void murmur_init(murmur_t *e, uint32_t seed);

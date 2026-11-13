@@ -212,6 +212,35 @@ static int cmd_self(void)
         check(ok, "pool mask: all 12 = the scale's own weights");
     }
 
+    /* hold: once a motif is held, no scatter (Slip max, Scatter! pressed, birds leaving) and its notes stay */
+    {
+        int8_t notes[MURMUR_MAX_SLOTS];
+        uint16_t was = 0;
+        int scattered = 0, kept = 1, k;
+        murmur_init(&e, 1);
+        murmur_set_param(&e, MP_SETTLE, 30000);
+        for (i = 0; i < 600000 && e.state != MST_MOTIF; i++) { murmur_tick(&e); while (murmur_pop(&e, &ev)) { } }
+        ok = e.state == MST_MOTIF;
+        murmur_set_param(&e, MP_HOLD, 1);
+        for (k = 0; k < MURMUR_MAX_SLOTS; k++) { notes[k] = e.mem[k].note; if (e.mem[k].on) was = (uint16_t)(was | 1u << k); }
+        ok = ok && e.hold_mask == was && was != 0;
+        murmur_set_param(&e, MP_SLIP, 32767);
+        murmur_set_param(&e, MP_GROW, 32767);
+        for (i = 0; i < 300000; i++) {
+            if (i % 20000 == 0) murmur_scatter_now(&e);
+            if (i == 100000) murmur_set_param(&e, MP_BIRDS, 1);
+            murmur_tick(&e);
+            while (murmur_pop(&e, &ev)) { }
+            if (e.state == MST_SCATTER) scattered = 1;
+        }
+        for (k = 0; k < MURMUR_MAX_SLOTS; k++)
+            if ((was >> k & 1) && (!e.mem[k].on || e.mem[k].note != notes[k])) kept = 0;
+        check(ok && !scattered && kept, "hold: no scatter, the held notes kept (Slip max, Scatter!, birds leaving)");
+        murmur_set_param(&e, MP_HOLD, 0);
+        for (i = 0; i < 200000 && !scattered; i++) { murmur_tick(&e); while (murmur_pop(&e, &ev)) { } if (e.state == MST_SCATTER) scattered = 1; }
+        check(scattered && e.hold_mask == 0, "hold let go: it scatters again");
+    }
+
     printf("%s\n", fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }

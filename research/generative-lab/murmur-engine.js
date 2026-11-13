@@ -20,7 +20,8 @@
   var P_SETTLE = 0, P_SLIP = 1, P_GROW = 2, P_BIRDS = 3, P_WIND = 4, P_ALTITUDE = 5,
       P_HARMONY = 6, P_SPIN = 7, P_SCALE = 8, P_ROOT = 9, P_STEPS = 10,
       P_MASK = 11,                            // added 13 Nov 2026: the pool mask (core mask_weights), default all 12
-      P_COUNT = 12;
+      P_HOLD = 12,                            // added 13 Nov 2026: hold the motif (REC), default off
+      P_COUNT = 13;
 
   var FOCUS_SHIFT = 14;                       // focus glides to Settle with a ~16 s time constant
   var F_FLOCK_ON = 11469, F_FLOCK_OFF = 8192;  // 0.35 / 0.25
@@ -51,8 +52,9 @@
     for (var i = 0; i < MAX_BIRDS; i++) { e.birds.push(make_bird()); e.acc_th.push(0); }
     for (var k = 0; k < MAX_SLOTS; k++) e.mem.push(make_slot());
     /* defaults: Settle .7, Slip .3, Grow .4, 5 birds, Wind .5, Altitude .55, Harmony .8, 72 BPM, Dorian, C, 16 steps,
-     * all 12 notes */
-    e.p = [22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, C.MASK_ALL];
+     * all 12 notes, not held */
+    e.p = [22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, C.MASK_ALL, 0];
+    e.hold_mask = 0;                // the slots that were sounding when the motif was held (bit k: slot k)
     e.wt = C.mask_weights(C.SCALES[e.p[P_SCALE]].w, e.p[P_MASK]);   // the weights in use (scale and mask)
     for (var b = 0; b < e.p[P_BIRDS]; b++) spawn_core(e);
     return e;
@@ -65,11 +67,18 @@
     else if (id === P_ROOT) v = clamp(v, 0, 11);
     else if (id === P_STEPS) v = (v === 8 || v === 12) ? v : 16;
     else if (id === P_MASK) v = (v & 0xFFF) | 1;   // 12 bits, the root always in
+    else if (id === P_HOLD) v = v ? 1 : 0;
     else v = clamp(v, 0, Q15);
+    if (id === P_HOLD) {            // held: the tune now (the sounding slots) is kept; let go: nothing is
+      if (v && !e.p[P_HOLD]) {
+        e.hold_mask = 0;
+        for (var h = 0; h < steps(e); h++) if (e.mem[h].on) e.hold_mask |= 1 << h;
+      } else if (!v) e.hold_mask = 0;
+    }
     e.p[id] = v;
     if (id === P_SCALE || id === P_MASK) e.wt = C.mask_weights(C.SCALES[e.p[P_SCALE]].w, e.p[P_MASK]);
     if (id === P_STEPS) {           // slots beyond the new length are forgotten
-      for (var k = v; k < MAX_SLOTS; k++) forget_slot(e, k);
+      for (var k = v; k < MAX_SLOTS; k++) { e.hold_mask &= ~(1 << k); forget_slot(e, k); }
     }
   }
 
@@ -86,6 +95,7 @@
   function forget_slot(e, k) {
     var s = e.mem[k];
     if (s.owner >= 0 && e.birds[s.owner].home === k) e.birds[s.owner].home = -1;
+    if (e.p[P_HOLD] && ((e.hold_mask >> k) & 1)) { s.owner = -1; return; }   // a held note stays (its bird may go)
     s.on = 0; s.owner = -1; s.gen = 0;
   }
   function kill_bird(e, i) {
@@ -133,7 +143,7 @@
       if (C.rng_chance(e.rng_ev, rest_p)) return;
       note = C.quantize_x(C.y_to_x(b.y), weights(e), thresh(e), b.last);
       vel = clamp(50 + b.mass * 5 + Math.min(20, speed >> 17) - b.gen * 10, 20, 120);
-      if (e.state !== ST_MOTIF) {
+      if (e.state !== ST_MOTIF && !e.p[P_HOLD]) {       // (held: the memory is not written)
         var keep = Q15 - e.focus;
         if (C.rng_chance(e.rng_ev, mul_q15(keep, keep))) {     // Turing-style write: memory hardens as focus rises
           if (slot.owner >= 0 && slot.owner !== i) e.birds[slot.owner].home = -1;
@@ -173,6 +183,7 @@
   function set_state(e, s) { if (e.state !== s) { e.state = s; e.state_changes++; } e.lock_bars = 0; }
 
   function scatter(e) {
+    if (e.p[P_HOLD]) return;                          // a held motif does not scatter
     var slip = e.p[P_SLIP];
     set_state(e, ST_SCATTER);
     e.scatter_bars = 1;
@@ -200,7 +211,7 @@
         if (!s.on && d < bestd_free) { best_free = k; bestd_free = d; }
       }
       if (best >= 0) { e.mem[best].owner = i; b.home = best; }
-      else if (best_free >= 0) {
+      else if (best_free >= 0 && !e.p[P_HOLD]) {      // (held: no new notes in the tune)
         var s2 = e.mem[best_free];
         s2.on = 1; s2.owner = i; s2.gen = b.gen;
         s2.note = C.quantize_x(C.y_to_x(b.y), weights(e), thresh(e), b.last);
@@ -261,7 +272,7 @@
         break;
       case ST_MOTIF:
         if (e.focus < F_UNLOCK) set_state(e, ST_FLOCK);
-        else if (C.rng_chance(e.rng_flock, mul_q15(e.p[P_SLIP], e.p[P_SLIP]) >> 1)) scatter(e);
+        else if (!e.p[P_HOLD] && C.rng_chance(e.rng_flock, mul_q15(e.p[P_SLIP], e.p[P_SLIP]) >> 1)) scatter(e);
         break;
       case ST_SCATTER:
         if (--e.scatter_bars <= 0) set_state(e, ST_WANDER);
@@ -362,7 +373,7 @@
     EV_SING: EV_SING, EV_CHIRP: EV_CHIRP,
     P_SETTLE: P_SETTLE, P_SLIP: P_SLIP, P_GROW: P_GROW, P_BIRDS: P_BIRDS, P_WIND: P_WIND,
     P_ALTITUDE: P_ALTITUDE, P_HARMONY: P_HARMONY, P_SPIN: P_SPIN, P_SCALE: P_SCALE,
-    P_ROOT: P_ROOT, P_STEPS: P_STEPS, P_MASK: P_MASK, P_COUNT: P_COUNT,
+    P_ROOT: P_ROOT, P_STEPS: P_STEPS, P_MASK: P_MASK, P_HOLD: P_HOLD, P_COUNT: P_COUNT,
     murmur_init: murmur_init, murmur_set_param: murmur_set_param, murmur_tick: murmur_tick,
     murmur_scatter_now: murmur_scatter_now, slot_th: slot_th, ticks_per_bar: ticks_per_bar
   };

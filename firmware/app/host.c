@@ -51,6 +51,8 @@ int app_expect(const char *what, int *got)
         g = (int)en_flock_pcs;
     else if (!strcmp(what, "flockoff"))           /* since the pool changed: notes sung outside the pool */
         g = (int)en_flock_off;
+    else if (!strcmp(what, "scatters"))           /* scatters since start */
+        g = (int)en_flock_scatters;
     else if (!strcmp(what, "held"))               /* the motif held (REC) */
         g = en_held;
     else if (!strcmp(what, "flockseed"))          /* the seed the flock grew from (the preset's) */

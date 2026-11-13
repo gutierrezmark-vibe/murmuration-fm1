@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 BIN=$OUT/murmur_test
 $CC -O2 -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -o $BIN tests/host/murmur_test.c app/murmur/murmur.c || { echo "FAIL (build)"; exit 1; }
 
-# Param ids: 0 Settle 1 Slip 2 Grow 3 Birds 4 Wind 5 Altitude 6 Harmony 7 Spin 8 Scale 9 Root 10 Steps 11 Mask; -1 = Scatter!
+# Param ids: 0 Settle 1 Slip 2 Grow 3 Birds 4 Wind 5 Altitude 6 Harmony 7 Spin 8 Scale 9 Root 10 Steps 11 Mask 12 Hold; -1 = Scatter!
 # Sweep A (30 min): slow ramps of every parameter, out-of-range values, and Scatter! presses.
 awk 'function tri(t, per, lo, hi,   x) { x = (t % per) / per; x = x < 0.5 ? 2 * x : 2 - 2 * x; return int(lo + (hi - lo) * x) }
 BEGIN {
@@ -78,6 +78,46 @@ BEGIN {
 }
 function r() { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }' | sort -s -n -k1,1 > $OUT/mask.txt
 
+# Hold (20 min, added 13 Nov 2026): hold the motif (id 12) with Settle high, Slip high (scatters often) and Grow max;
+# Scatter! presses, Birds changes (birds leave their held notes), a Steps change and a second "hold" while held.
+cat > $OUT/hold.txt <<'EOF'
+0 0 30000
+0 1 26000
+0 2 32767
+240000 12 1
+300000 -1 0
+350000 3 2
+450000 -1 0
+500000 3 8
+600000 12 0
+650000 -1 0
+700000 12 1
+720000 12 1
+800000 -1 0
+850000 3 3
+900000 10 12
+1000000 12 0
+1100000 -1 0
+EOF
+
+# Sweep C (20 min): a random walk over every control, the mask and the hold included.
+awk 'BEGIN {
+  x = 4242
+  for (t = 0; t < 1200000; t += 1 + int(r() * 1500)) {
+    id = int(r() * 14) - 1
+    if (id == -1) { if (r() < 0.3) print t, -1, 0; continue }
+    if (id == 3) v = int(r() * 10); else if (id == 7) v = 10 + int(r() * 160)
+    else if (id == 8) v = int(r() * 11); else if (id == 9) v = int(r() * 13) - 1
+    else if (id == 10) { u = int(r() * 4); v = u == 0 ? 8 : (u == 1 ? 12 : (u == 2 ? 16 : 9)) }
+    else if (id == 11) v = int(r() * 8192) - 2048
+    else if (id == 12) v = r() < 0.5 ? 0 : int(r() * 3)
+    else if (id == 0) v = r() < 0.7 ? 20000 + int(r() * 12767) : int(r() * 40000) - 2000
+    else v = int(r() * 36000) - 1000
+    print t, id, v
+  }
+}
+function r() { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }' > $OUT/sweep_c.txt
+
 FAIL=0
 TOTAL=0
 compare() {   # name seed ticks [script]
@@ -107,6 +147,9 @@ compare sweepB_s3  3          1200000 $OUT/sweep_b.txt
 compare busy_s99  99         1200000 $OUT/busy.txt
 compare mask_s5    5          1200000 $OUT/mask.txt
 compare mask_s11   11         1200000 $OUT/mask.txt
+compare hold_s1    1          1200000 $OUT/hold.txt
+compare hold_s21   21         1200000 $OUT/hold.txt
+compare sweepC_s9  9          1200000 $OUT/sweep_c.txt
 echo "self-test:"
 if $BIN self > $OUT/self.txt; then :; else FAIL=1; fi
 sed "s/^/  /" $OUT/self.txt

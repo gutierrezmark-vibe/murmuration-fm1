@@ -188,6 +188,7 @@ static void forget_slot(murmur_t *e, int k)
 {
     murmur_slot_t *s = &e->mem[k];
     if (s->owner >= 0 && e->birds[s->owner].home == k) e->birds[s->owner].home = -1;
+    if (e->p[MP_HOLD] && ((e->hold_mask >> k) & 1)) { s->owner = -1; return; }   /* a held note stays (its bird may go) */
     s->on = 0; s->owner = -1; s->gen = 0;
 }
 static void kill_bird(murmur_t *e, int i)
@@ -266,7 +267,7 @@ static void sing(murmur_t *e, int i)
         if (rng_chance(&e->rng_ev, rest_p)) return;
         note = quantize_x(y_to_x(b->y), weights(e), thresh(e), b->last);
         vel = clamp(50 + b->mass * 5 + imin(20, speed >> 17) - b->gen * 10, 20, 120);
-        if (e->state != MST_MOTIF) {
+        if (e->state != MST_MOTIF && !e->p[MP_HOLD]) {           /* (held: the memory is not written) */
             int32_t keep = Q15 - e->focus;
             if (rng_chance(&e->rng_ev, mul_q15(keep, keep))) {     /* Turing-style write */
                 if (slot->owner >= 0 && slot->owner != i) e->birds[slot->owner].home = -1;
@@ -317,6 +318,7 @@ static void scatter(murmur_t *e)
 {
     int32_t slip = e->p[MP_SLIP], kick, p_forget;
     int i, k;
+    if (e->p[MP_HOLD]) return;                                       /* a held motif does not scatter */
     set_state(e, MST_SCATTER);
     e->scatter_bars = 1;
     kick = (3000 + mul_q15(slip, 6000)) << 8;
@@ -347,7 +349,7 @@ static void adopt_homes(murmur_t *e)
             if (!s->on && d < bestd_free) { best_free = k; bestd_free = d; }
         }
         if (best >= 0) { e->mem[best].owner = (int8_t)i; b->home = (int8_t)best; }
-        else if (best_free >= 0) {
+        else if (best_free >= 0 && !e->p[MP_HOLD]) {                 /* (held: no new notes in the tune) */
             murmur_slot_t *s2 = &e->mem[best_free];
             s2->on = 1; s2->owner = (int8_t)i; s2->gen = b->gen;
             s2->note = (int8_t)quantize_x(y_to_x(b->y), weights(e), thresh(e), b->last);
@@ -421,7 +423,7 @@ static void on_bar(murmur_t *e)
         break;
     case MST_MOTIF:
         if (e->focus < F_UNLOCK) set_state(e, MST_FLOCK);
-        else if (rng_chance(&e->rng_flock, mul_q15(e->p[MP_SLIP], e->p[MP_SLIP]) >> 1)) scatter(e);
+        else if (!e->p[MP_HOLD] && rng_chance(&e->rng_flock, mul_q15(e->p[MP_SLIP], e->p[MP_SLIP]) >> 1)) scatter(e);
         break;
     case MST_SCATTER:
         if (--e->scatter_bars <= 0) set_state(e, MST_WANDER);
@@ -443,7 +445,7 @@ static void on_bar(murmur_t *e)
 /* ---- API ---- */
 void murmur_init(murmur_t *e, uint32_t seed)
 {
-    static const int32_t defaults[MP_COUNT] = { 22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, MURMUR_MASK_ALL };
+    static const int32_t defaults[MP_COUNT] = { 22937, 9830, 13107, 5, 16384, 18022, 26214, 72, 2, 0, 16, MURMUR_MASK_ALL, 0 };
     unsigned char *z = (unsigned char *)e;
     unsigned n;
     int i;
@@ -471,10 +473,18 @@ void murmur_set_param(murmur_t *e, int id, int32_t v)
     else if (id == MP_ROOT) v = clamp(v, 0, 11);
     else if (id == MP_STEPS) v = (v == 8 || v == 12) ? v : 16;
     else if (id == MP_MASK) v = (v & MURMUR_MASK_ALL) | 1;                          /* 12 bits, the root always in */
+    else if (id == MP_HOLD) v = v ? 1 : 0;
     else v = clamp(v, 0, Q15);
+    if (id == MP_HOLD) {                     /* held: the tune now (the sounding slots) is kept; let go: nothing is */
+        if (v && !e->p[MP_HOLD]) {
+            e->hold_mask = 0;
+            for (k = 0; k < steps(e); k++) if (e->mem[k].on) e->hold_mask = (uint16_t)(e->hold_mask | (1u << k));
+        } else if (!v) e->hold_mask = 0;
+    }
     e->p[id] = v;
     if (id == MP_SCALE || id == MP_MASK) mask_weights(e->wt, murmur_scale_weights[e->p[MP_SCALE]], e->p[MP_MASK]);
-    if (id == MP_STEPS) for (k = v; k < MURMUR_MAX_SLOTS; k++) forget_slot(e, k);   /* slots beyond the new length */
+    if (id == MP_STEPS)                                                  /* slots beyond the new length */
+        for (k = v; k < MURMUR_MAX_SLOTS; k++) { e->hold_mask = (uint16_t)(e->hold_mask & ~(1u << k)); forget_slot(e, k); }
 }
 
 void murmur_scatter_now(murmur_t *e) { scatter(e); }

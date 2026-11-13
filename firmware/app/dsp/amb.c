@@ -812,7 +812,7 @@ static uint32_t flock_acc;                       /* time since the last tick, in
 static uint8_t bird_glow[EN_NBIRD];
 volatile uint8_t en_bird_kind[EN_NBIRD], en_bird_x[EN_NBIRD], en_bird_y[EN_NBIRD], en_bird_glow[EN_NBIRD];
 volatile uint8_t en_flock_state, en_flock_focus, en_flock_phase;
-volatile uint32_t en_flock_notes, en_flock_seed, en_flock_pcs, en_flock_off;
+volatile uint32_t en_flock_notes, en_flock_seed, en_flock_pcs, en_flock_off, en_flock_scatters;
 const char *const EN_FLOCK_STATE[4] = {"Wander", "Flock", "Motif", "Scatter"};
 
 static int32_t q15(int v) { return (int32_t)v * 32767 / 100; }   /* 0..100 -> Murmur's Q15 */
@@ -878,6 +878,7 @@ static void flock_reset(uint32_t seed)           /* a new flock (a new preset: i
 static void flock_hold(int on)                   /* REC: the flock keeps its tune (murmur.c MP_HOLD) */
 {
     en_held = (uint8_t)(on != 0);
+    murmur_set_param(&flock, MP_HOLD, en_held);
 }
 
 static void flock_note(const murmur_ev_t *ev, int32_t at)
@@ -932,6 +933,8 @@ static void flock_run(uint32_t k)                /* before a chunk of k samples:
         en_bird_glow[i] = bird_glow[i];
         bird_glow[i] = bird_glow[i] > 6u ? (uint8_t)(bird_glow[i] - 6u) : 0u;
     }
+    if (flock.state == MST_SCATTER && en_flock_state != MST_SCATTER)
+        en_flock_scatters++;
     en_flock_state = (uint8_t)flock.state;
     en_flock_focus = (uint8_t)(flock.focus * 100 / 32767);
     en_flock_phase = (uint8_t)((uint32_t)flock.phase >> 16);
