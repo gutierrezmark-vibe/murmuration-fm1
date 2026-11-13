@@ -20,9 +20,9 @@
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x3152554Du           /* "MUR1": Murmuration's own, so an AMB-1 project ("ENO1") is never read */
-#define PROJ_FORMAT 6u                   /* 6: Murmuration's presets (and each one's flock seed); 5 (AMB-1's pieces) keeps
-                                          * the player's Tune, MIDI out and lights (project.c OLD); others give the
-                                          * recipes */
+#define PROJ_FORMAT 7u                   /* 7: the Mood link; 6 (the presets, before Mood) is carried over whole, Mood from
+                                          * each recipe; 5 (AMB-1's pieces) keeps the player's Tune, MIDI out and lights
+                                          * (project.c OLD); others give the recipes */
 #define NPIECES EN_NPIECES
 
 typedef struct {

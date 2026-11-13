@@ -36,7 +36,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
     {"Settle", 0, 100, 70},   {"Slip", 0, 100, 30},     {"Grow", 0, 100, 40},     {"Wind", 0, 100, 50},
     {"Birds", 1, 8, 5},       {"Altitude", 0, 100, 55}, {"Harmony", 0, 100, 80},
-    {"Seed", 0, 99, 1},
+    {"Seed", 0, 99, 1},       {"Mood", 0, 100, 50},
 };
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
@@ -44,7 +44,7 @@ const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PAR
  * instrument: the flock (Settle .. Harmony and its seed) and AMB-1's layers around it, for the preset's mood. Tune
  * and MIDI out are taken from here by neither: they belong to the player, not the preset */
 /*                  Pad Bel Bas Pul  Den Evo Dri Hit  Ech ET Rev Siz  Bri Swe Ton Mot  Tun MI Tem Rt Md Oc  PT  BO Gli Fif
- *                  Swi Hat  Set Sli Gro Win Bir Alt Har  Seed
+ *                  Swi Hat  Set Sli Gro Win Bir Alt Har  Seed Mood
  * (PT: the pad's colour, 0 Rhodes, 1 Voices; BO: the bass's octave; Md: AMB-1's mode = the pool, and so the flock's
  * scale: 1 Dorian, 3 Lydian, 7 Pent min ...; Bel: the birds' level) */
 static const struct {
@@ -52,22 +52,22 @@ static const struct {
     int8_t v[P_NPARAMS];
 } PIECES[EN_NPIECES] = {
     {"Starling",  {60, 70, 40, 45, 40, 45, 20, 45, 40, 2, 60, 75, 50, 45, 55, 60, 0, 1, 96, 2, 1, 0, 0, 0, 15, 40,
-                   10, 60, 55, 45, 60, 70, 8, 60, 85, 1}},
+                   10, 60, 55, 45, 60, 70, 8, 60, 85, 1, 60}},
     {"Heron",     {65, 60, 45, 15, 30, 25, 50, 20, 50, 3, 75, 90, 30, 75, 30, 45, 0, 1, 60, 5, 3, 0, 1, -1, 45, 25,
-                   0, 35, 85, 15, 30, 25, 4, 40, 60, 2}},
+                   0, 35, 85, 15, 30, 25, 4, 40, 60, 2, 40}},
     {"Fireflies", {35, 70, 25, 20, 35, 40, 35, 25, 65, 1, 70, 85, 45, 55, 70, 55, 0, 1, 84, 9, 7, 0, 0, 0, 20, 30,
-                   0, 80, 40, 60, 80, 50, 5, 80, 70, 3}},
+                   0, 80, 40, 60, 80, 50, 5, 80, 70, 3, 70}},
     /* the firmware's extras (plan/presets.md, "Firmware extras") */
     {"Nightjar",  {55, 60, 55, 30, 35, 35, 30, 30, 45, 3, 70, 85, 25, 65, 20, 50, 0, 1, 66, 0, 5, 0, 1, 0, 30, 30,
-                   15, 25, 65, 25, 35, 40, 5, 30, 65, 4}},
+                   15, 25, 65, 25, 35, 40, 5, 30, 65, 4, 40}},
     {"Skylark",   {40, 75, 35, 50, 45, 40, 25, 50, 40, 1, 55, 70, 60, 40, 60, 55, 0, 1, 108, 7, 0, 0, 0, 0, 10, 40,
-                   15, 70, 60, 35, 70, 60, 6, 75, 90, 5}},
+                   15, 70, 60, 35, 70, 60, 6, 75, 90, 5, 60}},
     {"Swift",     {40, 70, 45, 60, 45, 50, 15, 55, 45, 1, 55, 70, 55, 35, 65, 65, 0, 1, 120, 4, 4, 0, 0, 0, 10, 45,
-                   20, 75, 50, 55, 60, 85, 8, 55, 80, 6}},
+                   20, 75, 50, 55, 60, 85, 8, 55, 80, 6, 70}},
     {"Owl",       {70, 55, 50, 0, 30, 30, 55, 0, 55, 4, 80, 95, 25, 80, 15, 40, 0, 1, 52, 11, 2, 0, 1, -1, 50, 20,
-                   0, 30, 90, 10, 20, 20, 3, 35, 55, 7}},
+                   0, 30, 90, 10, 20, 20, 3, 35, 55, 7, 30}},
     {"Aurora",    {60, 60, 30, 15, 35, 45, 45, 20, 60, 3, 75, 90, 55, 80, 45, 85, 0, 1, 72, 3, 6, 0, 1, 0, 35, 30,
-                   0, 50, 75, 30, 55, 45, 6, 65, 75, 8}},
+                   0, 50, 75, 30, 55, 45, 6, 65, 75, 8, 55}},
 };
 
 const char *en_piece_name(int i) { return PIECES[(unsigned)i < EN_NPIECES ? i : 0].name; }
@@ -557,6 +557,10 @@ typedef struct {
 } bell_t;
 static bell_t bell[NBELL];
 static float bell_vol, btone;
+/* the Mood link (mood_step): the bells' brightness (index) and ring (decay) as the flock's state has them, Mood of the
+ * way; and in a Scatter a more metallic ratio */
+static float mood_idx = 1.0f, mood_dec = 1.0f;
+static int mood_rat;
 static int8_t loop_note[EN_NLOOP][EN_LOOP_MAX];
 static uint8_t loop_vel[EN_NLOOP][EN_LOOP_MAX], loop_pos[EN_NLOOP];
 static const uint8_t LOOP_BASE[EN_NLOOP] = {72, 67, 79, 62};     /* each loop's register */
@@ -780,14 +784,14 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     v->loop = (uint8_t)l;
     v->cph = v->mph = 0.0f;
     v->cinc = mtof((float)n) * (1.0f / EN_SR);
-    ri = par[P_BTONE] * 5 / 101 + LOOP_RAT[l];
+    ri = par[P_BTONE] * 5 / 101 + LOOP_RAT[l] + mood_rat;
     v->minc = v->cinc * RATIO[ri < 0 ? 0 : ri > 4 ? 4 : ri];
     v->amp = vel;
     t60 = 4.2f - (float)(n - 60) * 0.06f;       /* the low bells ring longer */
-    t60 = fm_clampf(t60, 1.6f, 5.0f) * LOOP_DEC[l];
+    t60 = fm_clampf(t60, 1.6f, 5.0f) * LOOP_DEC[l] * mood_dec;
     v->adec = fm_expf(-6.9f / (t60 * EN_SR));
     /* Bell tone: 0 a round, nearly pure tone; 100 a long metallic clang (index in radians, as turns) */
-    v->idx = (0.15f + 6.5f * btone * btone) * LOOP_IDX[l] * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
+    v->idx = (0.15f + 6.5f * btone * btone) * LOOP_IDX[l] * (0.6f + 0.4f * vel) * mood_idx * (1.0f / FM_TWO_PI);
     v->idec = fm_expf(-6.9f / ((0.35f + 2.6f * btone) * EN_SR));
     v->att = 0.0f;
     p = (LOOP_PAN[l] + 1.0f) * (FM_PI / 4.0f);
@@ -980,6 +984,21 @@ static void flock_motif_copy(void)
     en_motif_steps = (uint8_t)n;
 }
 
+/* MOOD LINK: Wander soft and round, Flock brighter, Motif bell-like (it rings longer), Scatter a metallic flourish
+ * (bright, short, a harsher ratio); Mood 0 none of it, 100 all of it. It glides (about a second; into a Scatter fast) */
+static const float MOOD_IDX[4] = {0.55f, 1.35f, 1.0f, 2.6f}, MOOD_DEC[4] = {0.85f, 1.0f, 1.35f, 0.6f};
+volatile float en_mood_idx;
+static void mood_step(uint32_t k)
+{
+    int st = flock.state & 3;
+    float m = (float)par[P_MOOD] * 0.01f, ti = 1.0f + m * (MOOD_IDX[st] - 1.0f), td = 1.0f + m * (MOOD_DEC[st] - 1.0f);
+    float r = fm_minf((float)k * (st == MST_SCATTER ? 1.0f / (0.15f * EN_SR) : 1.0f / (1.2f * EN_SR)), 1.0f);
+    mood_idx += (ti - mood_idx) * r;
+    mood_dec += (td - mood_dec) * r;
+    mood_rat = st == MST_SCATTER && m >= 0.3f;
+    en_mood_idx = mood_idx;
+}
+
 static void flock_run(uint32_t k)                /* before a chunk of k samples: its ticks, its notes */
 {
     murmur_ev_t ev;
@@ -1012,6 +1031,7 @@ static void flock_run(uint32_t k)                /* before a chunk of k samples:
         en_flock_scatters++;
     en_flock_state = (uint8_t)flock.state;
     pulse_flock(flock.state);
+    mood_step(k);
     flock_ground();
     en_flock_clock = (int16_t)(flock.p[MP_CLOCK] ? flock.clk_k + 1 : 0);
     en_flock_tpb = (uint16_t)murmur_ticks_per_bar(&flock);

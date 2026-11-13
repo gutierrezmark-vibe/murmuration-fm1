@@ -29,7 +29,7 @@ enum { K_LEDS = 100, K_CPU, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_SETTLE, P_SLIP, P_GROW, P_WIND},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
-    {P_BELLS, P_BIRDS, P_ALT, P_HARMONY},
+    {P_BELLS, P_BIRDS, P_ALT, P_MOOD},
     {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
     {P_PULSE, P_HITS, P_SWING, P_HATS},
     {P_EVOLVE, P_MOTION, P_DRIFT, P_BTONE},
@@ -39,7 +39,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Settle", "Slip", "Grow", "Wind"},
     {"Level", "Swell", "Bright", "Colour"},
-    {"Level", "Birds", "Altitude", "Harmony"},
+    {"Level", "Birds", "Altitude", "Mood"},
     {"Level", "Octave", "Glide", "Fifth"},
     {"Level", "Hits", "Swing", "Hats"},
     {"Evolve", "Motion", "Drift", "Bell tone"},
@@ -1331,7 +1331,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
     case B_HOME: L("THE SKY: SETTLE, SLIP,"); L(" GROW, WIND. AGAIN: TIDE"); L("+ SELECT: TEMPO"); L("+ REC: FREEZE"); break;
     case B_SEL: L("THE NEXT SCALE"); L("(THE KEYS: YOUR OWN)"); break;
     case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L("COLOUR"); break;
-    case B_ARP: L("THE BIRDS"); L("LEVEL, BIRDS, ALTITUDE,"); L("HARMONY"); break;
+    case B_ARP: L("THE BIRDS"); L("LEVEL, BIRDS, ALTITUDE,"); L("MOOD (THE BELLS FOLLOW"); L(" THE FLOCK)"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE. HELD: SCATTER"); break;

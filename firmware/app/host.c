@@ -4,7 +4,7 @@
  * "expect", its command, a reboot and the screen reader's dump.
  *
  * AMB-1's checks: playing frozen view piece pool dirty sixteenths ext pad_level bass_level chordroot chordN loopnotes
- * parN battery leds (fm1-base's own: store_writes clocks_out midi_out peak_db_max peak_db_min). Its commands: storev5 T
+ * parN battery leds (fm1-base's own: store_writes clocks_out midi_out peak_db_max peak_db_min). Its commands: storev5 T, storev6 T
  * (a project as Murmuration's format 5 wrote it, before the presets: AMB-1's pieces, Tune at T, lights Keys); battery N (the
  * battery read as N, plat.h's plat_battery: -1..4; "battery off" the simulator's own, full). */
 
@@ -55,6 +55,8 @@ int app_expect(const char *what, int *got)
         g = en_flock_clock;
     else if (!strcmp(what, "flocktpb"))           /* the flock's bar, ms */
         g = en_flock_tpb;
+    else if (!strcmp(what, "moodidx"))            /* the Mood link: the bells' brightness, % of as set */
+        g = (int)(en_mood_idx * 100.0f + 0.5f);
     else if (!strcmp(what, "pulserest"))          /* the pulse sitting a few bars out */
         g = en_pulse_rest;
     else if (!strcmp(what, "wingbeats"))          /* the flock's soft percussion, hits since start */
@@ -93,9 +95,10 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         batt_host = (int8_t)(strcmp(a, "off") ? atoi(a) : -2);
         return 1;
     }
-    if (!strcmp(cmd, "storev5")) {               /* storev5 T: a format-5 project (AMB-1's pieces), Tune T, lights Keys */
+    if (!strcmp(cmd, "storev5") || !strcmp(cmd, "storev6")) {   /* storev5 T / storev6 T: a format-5 project (AMB-1's
+                                                 * pieces) or 6 (the presets before Mood), Tune T, lights Keys */
         static uint8_t o[sizeof(project_t)];
-        const uint32_t n = P_SEED, fmt = 5u, magic = PROJ_MAGIC;
+        const uint32_t fmt = cmd[6] == '6' ? 6u : 5u, n = fmt == 6u ? P_MOOD : P_SEED, magic = PROJ_MAGIC;
         uint32_t at;
         int i, k;
         int16_t v;

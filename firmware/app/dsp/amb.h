@@ -58,6 +58,7 @@ enum {
     /* Murmuration: the flock (app/murmur/murmur.c) plays the bells */
     P_SETTLE, P_SLIP, P_GROW, P_WIND, P_BIRDS, P_ALT, P_HARMONY,
     P_SEED,                                           /* the flock's seed: each preset its own (a new flock when it changes) */
+    P_MOOD,                                           /* Mood link: how far the bells' tone follows the flock's state */
     P_NPARAMS
 };
 typedef struct {
@@ -118,6 +119,7 @@ extern volatile uint8_t en_flock_state;          /* 0 Wander, 1 Flock, 2 Motif, 
 extern volatile uint8_t en_flock_focus;          /* 0..100 */
 extern volatile uint8_t en_flock_phase;          /* the dawn line, 0..255 across a bar */
 extern volatile int16_t en_flock_clock;          /* on a MIDI clock: the pulse in the flock's bar + 1 (1..96); 0 own tempo */
+extern volatile float en_mood_idx;              /* the Mood link: the bells' brightness now, x1 = as set */
 extern volatile uint32_t en_wingbeats;           /* Wingbeats played since start (for tests) */
 extern volatile uint8_t en_bass_pc;              /* the bass's pitch class */
 extern volatile uint8_t en_ground;               /* Ground: the bass on the motif's note (its pitch class + 1); 0 the chord's */

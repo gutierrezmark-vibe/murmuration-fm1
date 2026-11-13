@@ -17,3 +17,20 @@ wait 300
 expect par16 7
 expect leds 2
 expect piece 0
+# a project saved before the Mood link (format 6): the presets carried over as they were, Mood from each recipe
+turn PRESET 4
+expect piece 4
+tap ENV
+spin K1 -10
+expect par0 30
+storev6 9
+reboot
+wait 300
+expect piece 4
+expect par0 30
+expect par16 9
+expect leds 2
+expect par36 60
+turn PRESET 2
+expect piece 6
+expect par36 30

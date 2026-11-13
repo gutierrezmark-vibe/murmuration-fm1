@@ -82,7 +82,7 @@ static int project_valid(void)                  /* an older format: the recipes 
  * whole (pieces = 1), each new setting from its recipe. (Format 3, AMB-1 0.9's, was never saved as "MUR1".) */
 static const struct {
     uint8_t format, npar, pieces;
-} OLD[] = {{5u, P_SEED, 0u}};
+} OLD[] = {{5u, P_SEED, 0u}, {6u, P_MOOD, 1u}};
 #define OLD_PAR(b, n, slot, p) old16(b, (slot) < 0 ? 8u + 2u * (uint32_t)(p) : 14u + 2u * (uint32_t)(n) + \
                                      (uint32_t)(slot) * (2u * (uint32_t)(n) + 2u) + 2u * (uint32_t)(p))
 static int16_t old16(const uint8_t *b, uint32_t o)

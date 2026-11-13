@@ -19,9 +19,6 @@ their exact values; the scale becomes the AMB-1 mode with the same notes (Dorian
 plays as the same Murmur scale. Each preset also sets AMB-1's layers for its mood (pad, bass, pulse, echo, reverb,
 bell tone) and its own flock seed: switching to a preset (or holding SAVE to reset it) grows the same flock again.
 
-Tuning note: the flock only locks into a Motif when Settle is above 60, so with these values Starling (55) and
-Fireflies (40) stay in Wander/Flock and never lock; Heron (85) locks.
-
 ## Firmware extras
 Five more in the same spirit (birds and sky), seeds 4 to 8:
 
@@ -32,3 +29,9 @@ Five more in the same spirit (birds and sky), seeds 4 to 8:
 | **Swift** | fast and darting: the busiest preset | 50 | 55 | 60 | 85 | 8 | 55 | 80 | 120 | Mixolydian | E | 6 | strong pulse, bright hats, short echo |
 | **Owl** | very slow and still, a long calm motif | 90 | 10 | 20 | 20 | 3 | 35 | 55 | 52 | Phrygian | B | 7 | big Voices pad, no pulse, long echo and plate |
 | **Aurora** | slow shimmering curtains of light | 75 | 30 | 55 | 45 | 6 | 65 | 75 | 72 | Major pentatonic | Eb | 8 | swelling Voices pad, lots of motion and space |
+
+Mood link (Birds page, 0..100: how far the bells' tone follows the flock's state), per preset: Starling 60, Heron 40,
+Fireflies 70, Nightjar 40, Skylark 60, Swift 70, Owl 30, Aurora 55.
+
+Tuning note: the flock only locks into a Motif when Settle is above 60, so with these values Starling (55) and
+Fireflies (40) stay in Wander/Flock and never lock; Heron (85) locks.
