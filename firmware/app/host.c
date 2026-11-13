@@ -55,6 +55,12 @@ int app_expect(const char *what, int *got)
         g = en_flock_clock;
     else if (!strcmp(what, "flocktpb"))           /* the flock's bar, ms */
         g = en_flock_tpb;
+    else if (!strcmp(what, "groundbass"))         /* 1: Ground on and the bass on the motif's note */
+        g = en_ground && en_bass_pc == en_ground - 1;
+    else if (!strcmp(what, "ground"))             /* Ground: the bass on the motif's note (pitch class + 1), 0 the chord's */
+        g = en_ground;
+    else if (!strcmp(what, "bassnote"))           /* the bass's pitch class */
+        g = en_bass_pc;
     else if (!strcmp(what, "scatters"))           /* scatters since start */
         g = (int)en_flock_scatters;
     else if (!strcmp(what, "held"))               /* the motif held (REC) */

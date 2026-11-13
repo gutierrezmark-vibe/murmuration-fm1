@@ -617,6 +617,8 @@ static void pad_retarget(void)                  /* the chord's tones to the four
     en_chord_n = (uint8_t)chord_nt;
 }
 
+volatile uint8_t en_bass_pc;
+static uint8_t ground_on;                       /* Murmuration's Ground: in a Motif the bass is the motif's (flock_ground) */
 static void bass_to(int pc)
 {
     int n = 36 + pc % 12 + 12 * par[P_BASSOCT];     /* C2..B2, an octave down or up */
@@ -626,6 +628,7 @@ static void bass_to(int pc)
         midi(0x92, (uint32_t)n, 80);
     }
     bass.midi_note = (uint8_t)n;
+    en_bass_pc = (uint8_t)(pc % 12);
 }
 
 static float drift_left, drift_total, evolve;   /* evolve: Evolve, 0..1 */
@@ -658,9 +661,11 @@ static void chord_change(void)                  /* to another degree: the near, 
     deg = i;
     pad_retarget();
     pad_leave();
-    bass_to(chord_pcs[0]);
-    /* Evolve: the bass sometimes sits a chord out, more often when the arc is sparse */
-    bass.rest = frand() < evolve * 0.3f + 0.25f * fm_maxf(-arcm, 0.0f);
+    if (!ground_on) {                           /* (in a Motif the bass stays on the motif's note) */
+        bass_to(chord_pcs[0]);
+        /* Evolve: the bass sometimes sits a chord out, more often when the arc is sparse */
+        bass.rest = frand() < evolve * 0.3f + 0.25f * fm_maxf(-arcm, 0.0f);
+    }
     drift_reset();
 }
 
@@ -813,6 +818,7 @@ static uint8_t bird_glow[EN_NBIRD];
 volatile uint8_t en_bird_kind[EN_NBIRD], en_bird_x[EN_NBIRD], en_bird_y[EN_NBIRD], en_bird_glow[EN_NBIRD];
 volatile uint8_t en_flock_state, en_flock_focus, en_flock_phase;
 volatile int16_t en_flock_clock;
+volatile uint8_t en_ground;
 volatile uint16_t en_flock_tpb;
 volatile uint32_t en_flock_notes, en_flock_seed, en_flock_pcs, en_flock_off, en_flock_scatters;
 const char *const EN_FLOCK_STATE[4] = {"Wander", "Flock", "Motif", "Scatter"};
@@ -916,6 +922,45 @@ static void flock_note(const murmur_ev_t *ev, int32_t at)
     }
 }
 
+/* GROUND: in a Motif the bass goes to the motif's most common note (its lowest on a tie), counting the core birds'
+ * notes only (hatchlings come and go), so it changes only when the motif does; out of it, AMB-1's chord again */
+static void flock_ground(void)
+{
+    uint8_t n[12] = {0}, low[12];
+    int k, best = -1, pc;
+    if (flock.state != MST_MOTIF) {
+        if (ground_on) {
+            ground_on = 0;
+            en_ground = 0;
+            bass_to(chord_pcs[0]);
+        }
+        return;
+    }
+    for (k = 0; k < 12; k++)
+        low[k] = 255;
+    for (k = 0; k < flock.p[MP_STEPS]; k++) {
+        const murmur_slot_t *sl = &flock.mem[k];
+        if (!sl->on || sl->gen)
+            continue;
+        pc = sl->note % 12;
+        n[pc]++;
+        if (sl->note < low[pc])
+            low[pc] = (uint8_t)sl->note;
+    }
+    for (pc = 0; pc < 12; pc++)
+        if (n[pc] && (best < 0 || n[pc] > n[best] || (n[pc] == n[best] && low[pc] < low[best])))
+            best = pc;
+    if (best < 0)
+        return;
+    pc = (best + par[P_ROOT]) % 12;             /* the slot's note is above the root */
+    ground_on = 1;
+    en_ground = (uint8_t)(pc + 1);
+    if (bass.midi_note % 12 != pc || bass.rest) {
+        bass.rest = 0;
+        bass_to(pc);
+    }
+}
+
 static void flock_run(uint32_t k)                /* before a chunk of k samples: its ticks, its notes */
 {
     murmur_ev_t ev;
@@ -947,6 +992,7 @@ static void flock_run(uint32_t k)                /* before a chunk of k samples:
     if (flock.state == MST_SCATTER && en_flock_state != MST_SCATTER)
         en_flock_scatters++;
     en_flock_state = (uint8_t)flock.state;
+    flock_ground();
     en_flock_clock = (int16_t)(flock.p[MP_CLOCK] ? flock.clk_k + 1 : 0);
     en_flock_tpb = (uint16_t)murmur_ticks_per_bar(&flock);
     en_flock_focus = (uint8_t)(flock.focus * 100 / 32767);
@@ -1913,7 +1959,7 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
         drift_left -= (float)n;
         if (!fifth_done && drift_left < 0.5f * drift_total) {
             fifth_done = 1;                      /* halfway: the bass may lean on the fifth */
-            if (frand() < (float)par[P_FIFTH] * 0.01f && chord_nt >= 3)
+            if (frand() < (float)par[P_FIFTH] * 0.01f && chord_nt >= 3 && !ground_on)
                 bass_to(chord_pcs[2]);
         }
         if (drift_left <= 0.0f)
