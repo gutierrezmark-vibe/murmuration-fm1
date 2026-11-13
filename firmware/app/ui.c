@@ -876,18 +876,18 @@ static void draw_header(void)
         } else if (!en_ext) {
             x = cv_text(x + 3, 7, &FONT_T, "BPM", c565(TX3));
         }
-        xl = x + 5;                                /* the left side ends here */
+        xl = x + 3;                                /* the left side ends here */
         x = 232;
         if (batt() >= 0) {
             x -= BATT_W;
             draw_batt(x, batt());
-            x -= 5;
+            x -= 3;
         }
         if (ui.dirty) {                            /* unsaved */
             cv_round(x - 4, 10, 4, 4, 2, c565(TX2));
-            x -= 7;
+            x -= 6;
         }
-        w = 6 + 7 + 4 + text_w(&FONT_XS, SNAME[st]) + 7;   /* the state's badge; only its sign where it is tight */
+        w = 6 + 7 + 4 + text_w(&FONT_XS, SNAME[st]) + 6;   /* the state's badge; only its sign where it is tight */
         if (x - w < xl)
             w = 6 + 7 + 6;
         x -= w;
@@ -911,7 +911,7 @@ static void draw_header(void)
 #define BAR_Y 114                              /* the motif's steps */
 #define BAR_H 21
 #define LOCK_Y 140
-#define TRAIL 6
+#define TRAIL 10
 
 static int32_t sky_x(uint32_t x8) { return SKY_L + (int32_t)(x8 * SKY_W >> 8); }
 static int32_t sky_y(uint32_t y8) { return SKY_B - (int32_t)(y8 * (SKY_B - SKY_T) / 255u); }
@@ -1068,7 +1068,7 @@ static void draw_sky(void)
     int i, st = mood.st, n = en_motif_steps ? en_motif_steps : 16, k, play = -1, root = proj.par[P_ROOT];
     uint16_t p = c565(mood.c[M_P]), hl = c565(mood.c[M_H]), tx2 = c565(TX2);
     uint32_t pool = proj.pool, focus = en_flock_focus > 100u ? 100u : en_flock_focus;
-    sky_fill(N0, mix24(mood.c[M_G], mood.c[M_P], 28));
+    sky_fill(N0, mix24(mood.c[M_G], mood.c[M_P], 38));
     for (i = 0; i < 40; i++) {                 /* faint stars, twinkling while the flock flies */
         uint32_t tw = (uint32_t)(SIN64[(sky.t + (uint32_t)i * 11u) & 63u] + 128);
         px_add(sky.star_x[i], sky.star_y[i], tx2, sky.star_b[i] * (128u + tw) >> 8);
@@ -1150,8 +1150,11 @@ static void draw_sky(void)
         x = sky.tx[i][0];
         y = sky.ty[i][0];
         bc = core ? p : hl;
-        for (j = 1; j < sky.n[i] && j < (st == 2 ? 3 : TRAIL); j++)
-            line_add(sky.tx[i][j - 1], sky.ty[i][j - 1], sky.tx[i][j], sky.ty[i][j], bc, (uint32_t)(TRAIL - j) * 22u);
+        {   /* long and soft wandering, shorter as they gather, a stub when locked */
+            int len = st == 0 ? TRAIL : st == 1 ? 7 : st == 2 ? 3 : 5;
+            for (j = 1; j < sky.n[i] && j < len; j++)
+                line_add(sky.tx[i][j - 1], sky.ty[i][j - 1], sky.tx[i][j], sky.ty[i][j], bc, (uint32_t)(len - j) * 170u / (uint32_t)len);
+        }
         glow(x, y, core ? 5 + g * 4 / 255 : 4, bc, (uint32_t)(130 + g * 125 / 255));
         if (core) {
             uint16_t cc = c565(mix24(mix24(mood.c[M_P], TX1, 150), TX1, (uint32_t)g));
