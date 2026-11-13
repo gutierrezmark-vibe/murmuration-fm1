@@ -834,21 +834,7 @@ static void draw_header(void)
     } else {
         static const char *const SNAME[4] = {"WANDER", "FLOCK", "MOTIF", "SCATTER"};
         uint16_t p = c565(mood.c[M_P]);
-        int32_t x = 232, w, i;
-        if (batt() >= 0) {
-            x -= BATT_W;
-            draw_batt(x, batt());
-            x -= 5;
-        }
-        if (ui.dirty) {                            /* unsaved */
-            cv_round(x - 4, 10, 4, 4, 2, c565(TX2));
-            x -= 7;
-        }
-        w = 6 + 7 + 4 + text_w(&FONT_XS, SNAME[st]) + 7;   /* the state's badge */
-        x -= w;
-        cv_round(x, 4, w, 16, 6, c565(mix24(N0, mood.c[M_P], 64)));
-        sign(x + 6, 8, st, c565(mood.c[M_H]));
-        cv_text(x + 17, 5, &FONT_XS, SNAME[st], c565(mood.c[M_H]));
+        int32_t x, xl, w, i;
         {   /* the swirl: seven dots along a spiral, the largest first */
             static const int8_t SW[7][2] = {{0, 0}, {4, -3}, {7, 1}, {5, 6}, {0, 7}, {-4, 4}, {-5, -1}};
             static const uint8_t SR[7] = {22, 18, 15, 13, 11, 9, 8};   /* radius, tenths */
@@ -859,12 +845,11 @@ static void draw_header(void)
         }
         {   /* MURMUR, letter-spaced */
             static const char MW[] = "MURMUR";
-            int32_t lx = 24;
+            x = 24;
             for (i = 0; MW[i]; i++) {
                 char ch[2] = {MW[i], 0};
-                lx = cv_text(lx, 4, &FONT_B, ch, p) + 1;
+                x = cv_text(x, 4, &FONT_B, ch, p) + 1;
             }
-            x = lx;                                /* the tempo after it */
         }
         if (en_ext) {
             t[0] = 'E';
@@ -887,10 +872,29 @@ static void draw_header(void)
         if (ui.view == V_SETUP) {                  /* Setup: the audio load too */
             char c[12] = "CPU ";
             itoa_u(plat_cpu_pct(), c + 4);
-            cv_text(x + 6, 7, &FONT_T, c, c565(TX2));
+            x = cv_text(x + 6, 7, &FONT_T, c, c565(TX2));
         } else if (!en_ext) {
-            cv_text(x + 3, 7, &FONT_T, "BPM", c565(TX3));
+            x = cv_text(x + 3, 7, &FONT_T, "BPM", c565(TX3));
         }
+        xl = x + 5;                                /* the left side ends here */
+        x = 232;
+        if (batt() >= 0) {
+            x -= BATT_W;
+            draw_batt(x, batt());
+            x -= 5;
+        }
+        if (ui.dirty) {                            /* unsaved */
+            cv_round(x - 4, 10, 4, 4, 2, c565(TX2));
+            x -= 7;
+        }
+        w = 6 + 7 + 4 + text_w(&FONT_XS, SNAME[st]) + 7;   /* the state's badge; only its sign where it is tight */
+        if (x - w < xl)
+            w = 6 + 7 + 6;
+        x -= w;
+        cv_round(x, 4, w, 16, 6, c565(mix24(N0, mood.c[M_P], 64)));
+        sign(x + 6, 8, st, c565(mood.c[M_H]));
+        if (w > 19)
+            cv_text(x + 17, 5, &FONT_XS, SNAME[st], c565(mood.c[M_H]));
     }
     cv_blit(0, 0);
 }
