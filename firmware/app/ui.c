@@ -929,6 +929,7 @@ static struct {
     uint8_t g0[EN_NBIRD];                      /* its glow last frame: a jump is a note (a ripple) */
     uint8_t rip[EN_NBIRD], rx[EN_NBIRD], ry[EN_NBIRD];   /* the ripple's age (0: none), where */
     uint8_t st0;                               /* the state last frame (Scatter's sparks start on the change) */
+    uint8_t mt;                                /* sky frames since the motif locked: its lines draw in step order */
     uint8_t star_x[40], star_y[40], star_b[40];
 #define NSPARK 48
     int16_t spx[NSPARK], spy[NSPARK], svx[NSPARK], svy[NSPARK];   /* 1/16 px */
@@ -1006,6 +1007,7 @@ static void sky_tick(void)
         }
     }
     sky.st0 = (uint8_t)st;
+    sky.mt = st != 2 ? 0 : sky.mt < 255 ? (uint8_t)(sky.mt + 1) : 255;
     for (i = 0; i < NSPARK; i++)
         if (sky.slife[i]) {
             sky.spx[i] = (int16_t)(sky.spx[i] + sky.svx[i]);
@@ -1115,7 +1117,7 @@ static void draw_sky(void)
                     continue;
                 x = sky_x((uint32_t)(k * 256 / n));
                 y = sky_y(note_y8(s));
-                if (px0 >= 0)
+                if (px0 >= 0 && (st != 2 || k <= (int)sky.mt))   /* locked: drawn a step a frame */
                     line_add(px0, py0, x, y, p, la);
                 px0 = x;
                 py0 = y;
@@ -1355,6 +1357,7 @@ static void draw_main(void)
         h = hash(h, (uint32_t)(uint8_t)en_motif_note[i] | (uint32_t)en_motif_vel[i] << 8);
     for (i = 0; i < NSPARK; i += 8)
         h = hash(h, sky.slife[i]);
+    h = hash(h, sky.mt < 20 ? sky.mt : 20u);
     if (en_playing)
         h = hash(h, sky.t);
     if (popup)

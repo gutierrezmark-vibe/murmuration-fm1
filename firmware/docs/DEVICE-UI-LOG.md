@@ -8,3 +8,4 @@ One line per step. Owner: the device-screen agent (drawing code in app/ui.c; a s
 - 13 Nov: CI step 1 failed the build's register-address check: the colour 0x04050D looks like an MMIO address to tools/build.py; N0 now written as (0x04 << 16 | 0x050D). A local copy of the check runs with the scenarios.
 - 13 Nov: header: left side drawn first; the state badge shrinks to its sign when the CPU readout (Setup) leaves no room.
 - 13 Nov: CI (9512c11): build + all tests ok (image 148060 B, RAM .data+.bss 47468 of 98304, no 64-bit multiply beside a load, no soft-double). The pre-release step failed: the branch tag came out as 'dev-device-ui-' (echo's newline turned into '-'); firmware.yml now uses printf %s (one line; the lead may want it on main for every branch).
+- 13 Nov: Motif: the constellation's lines draw themselves in step order after the lock (a step a sky frame).
