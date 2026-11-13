@@ -14,3 +14,6 @@ ui/screenshots/ref/
 .DS_Store
 __pycache__/
 backups/
+
+# Listening-test recordings (large; re-make with emulator/tools/listen.mjs)
+emulator/recordings/
