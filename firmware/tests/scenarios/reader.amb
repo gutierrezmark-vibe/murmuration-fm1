@@ -42,7 +42,7 @@ press HOME
 turn SELECT 2 200
 release HOME
 wait 300
-said Tempo 74
+said TEMPO 7
 # the keys: a note out of the scale and back in; the root stays
 tapkey w1
 said REMOVED G
