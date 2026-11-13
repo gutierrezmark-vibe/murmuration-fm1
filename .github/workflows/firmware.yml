@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write          # the rolling "dev" pre-release (artifact downloads are blocked on Mark's network)
 
 concurrency:
   group: firmware-${{ github.ref }}
@@ -80,3 +80,20 @@ jobs:
           name: murmur-fwsc
           path: out/
           if-no-files-found: error
+
+      - name: Rolling "dev" pre-release (main only)
+        if: github.ref == 'refs/heads/main'
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          notes="Dev build of ${GITHUB_SHA::7}, run ${GITHUB_RUN_ID}. Not a release."
+          if gh release view dev >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit dev --prerelease --notes "$notes"
+          else
+            gh release create dev --target "$GITHUB_SHA" --prerelease --latest=false --title "Murmur dev build" --notes "$notes"
+          fi
+          gh release upload dev ./* --clobber
