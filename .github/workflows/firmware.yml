@@ -8,7 +8,7 @@ name: firmware
 
 on:
   push:
-    branches: [main]
+    branches: ['**']          # every branch builds; main posts to "dev", a branch to "dev-<branch>"
     paths: ['firmware/**', '.github/workflows/firmware.yml', '.gitmodules']
   workflow_dispatch:
 
@@ -72,7 +72,16 @@ jobs:
           ( cd ../out && sha256sum * | tee SHA256SUMS )
 
       - name: Tests (AMB-1's suite adapted, the flock, C vs JS)
+        id: tests
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}   # a branch still posts its build and screens
         run: sh tests/run_tests.sh
+
+      - name: The simulator's screenshots and test logs (screens.zip)
+        if: always()
+        run: |
+          if [ -d app/build/scenarios ]; then
+            ( cd app/build && zip -qr ../../../out/screens.zip scenarios tests -i '*.png' '*.log' )
+          fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -80,19 +89,26 @@ jobs:
           path: out/
           if-no-files-found: error
 
-      - name: Rolling "dev" pre-release (main only)
-        if: github.ref == 'refs/heads/main'
+      - name: Rolling pre-release ("dev" for main, "dev-<branch>" for a branch)
+        if: always()
         working-directory: out
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TESTS: ${{ steps.tests.outcome }}
         run: |
           set -euo pipefail
-          notes="Dev build of ${GITHUB_SHA::7}, run ${GITHUB_RUN_ID}. Not a release."
-          if gh release view dev >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-            gh release edit dev --prerelease --notes "$notes"
+          [ -f murmur.fwsc ] || { echo "no build to post"; exit 0; }
+          if [ "$GITHUB_REF_NAME" = main ]; then tag=dev; else tag="dev-$(echo "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-')"; fi
+          notes="Dev build of ${GITHUB_SHA::7} ($GITHUB_REF_NAME), run ${GITHUB_RUN_ID}, tests: $TESTS. Not a release."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit "$tag" --prerelease --notes "$notes"
           else
-            gh release create dev --target "$GITHUB_SHA" --prerelease --latest=false --title "Murmur dev build" --notes "$notes"
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --title "Murmur $tag" --notes "$notes"
           fi
-          gh release upload dev ./* --clobber
+          gh release upload "$tag" ./* --clobber
+
+      - name: A branch whose tests failed fails here (after posting)
+        if: steps.tests.outcome == 'failure'
+        run: exit 1
