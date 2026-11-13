@@ -42,6 +42,18 @@ I'm Mark. We're building **Murmuration**, a generative "flocking notes" custom f
     busiest settings** (AMB-1 alone: 25%). The budget is fine, but needs confirming on the real FM-1.
   - Still to do on the firmware: the agreed panel map (ALGORITHM = Birds, SELECT = Harmony, PRESETS = Seed,
     GLO+KNOB1 = Altitude), the flock following custom key scales, MIDI clock for the flock, Ground/Wingbeats, Mood link.
+- **Third session (13 Nov): browser version, device screen and the open firmware items: DONE**, all merged into main.
+  - **Browser version** (`ui/mockup/index.html`, open from Finder): runs the real JS engine (the firmware's twin), agreed names,
+    Sky/Birds/Voice/Layers/Effects pages, Starling/Heron/Fireflies, Hold, Scatter, a drawn FM-1 showing the new screen.
+    Test: `node ui/mockup/tests/smoke.mjs`. Served by `emulator/serve.py` at `/ui/mockup/index.html` it adds a Real firmware toggle (untested).
+  - **Device screen** (`firmware/app/ui.c`): night-sky theme on every page, state colours, constellation, pop-ups. Log:
+    `firmware/docs/DEVICE-UI-LOG.md`, screenshots `firmware/docs/img/murmur-*.png`.
+  - **Firmware features:** 8 presets on PRESETS (plan/presets.md), ALGO = Birds, SELECT = Harmony, GLO+K1 = Altitude, SCL = next
+    scale, REC = hold motif, HOME+REC = freeze, HOME again = Tide page, key scales followed exactly, MIDI clock drives the flock,
+    Ground bass on the motif, Wingbeats from the flock's notes, Mood knob. CPU 38-41% (emulator). Details: `firmware/NOTES.md`.
+  - **For Mark to decide:** Starling/Fireflies never reach Motif (Settle under 60); added key notes only sound above ~72% Harmony;
+    HOME+REC for Freeze and HOME-again for Tide OK? Pad/Bass/Pulse pages show the sky, not their own layer yet.
+  - Branch builds: every branch builds and posts `dev-<branch>` with `screens.zip` (simulator screenshots).
 - **My FM-1 arrives next week.** Before it does, I'd like a Murmur `.fwsc` that plays in the emulator, and a measured CPU budget.
 
 **Next up after the firmware pipeline:**
