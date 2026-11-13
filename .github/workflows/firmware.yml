@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           [ -f murmur.fwsc ] || { echo "no build to post"; exit 0; }
-          if [ "$GITHUB_REF_NAME" = main ]; then tag=dev; else tag="dev-$(printf %s "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-')"; fi
+          if [ "$GITHUB_REF_NAME" = main ]; then tag=dev; else tag="dev-$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')"; fi
           notes="Dev build of ${GITHUB_SHA::7} ($GITHUB_REF_NAME), run ${GITHUB_RUN_ID}, tests: $TESTS. Not a release."
           if gh release view "$tag" >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true >/dev/null
