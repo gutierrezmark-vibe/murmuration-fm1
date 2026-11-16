@@ -4,3 +4,4 @@ Branch `v3-screen` (from origin/v3-orrery). Owns: firmware/app/orrery_screen*.c/
 firmware/docs/img/v3-preview-*, this log.
 
 - 2026-11-16 11:22 started: worktree made, read spec + app.c drawing (canvas max 240x144 px: full screen = 2 bands of 120 rows; FONT_L/M are capitals+digits only, so chord quality like 'm9' goes in FONT_B).
+- 2026-11-16 12:23 host shim (copies of gfx.c canvas/text + app.c knob arcs), Barlow font header (same set the app build makes), stand-in orrery.h until the composer's lands.
