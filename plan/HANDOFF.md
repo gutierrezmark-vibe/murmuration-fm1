@@ -1,5 +1,16 @@
 # Handoff prompt: paste this into a new chat
 
+> **16 Nov 2026, later: v3 "ORRERY" UNDER WAY (newest; read this first).** Mark found v2 boring too and gave FULL
+> CREATIVE CONTROL ("wow me"). v3 = a solar system that plays a whole piece: sun pad + voice-led progressions, planets as
+> phasing arpeggios, moon bass, comet melodies, form (sections), conjunction FLARES, keys re-harmonize / canon, 8 worlds,
+> multi-timbral sound with drums + stereo, a 3-D orrery screen. Spec: `plan/v3-orrery.md`. v2 kept: tag `v2-bounce-mvp`.
+> Work branch **`v3-orrery`** (main folder checked out on it). Four helpers, worktrees in /Users/mgworkm4/Documents/murm-wt/:
+> `v3-composer` (firmware/app/orrery/; log plan/v3-log-composer.md), `v3-sound` (firmware/app/dsp/ multi-timbral + drums
+> + worlds_sound; log plan/v3-log-sound.md), `v3-screen` (firmware/app/orrery_screen.c + host PNG previews; log
+> plan/v3-log-screen.md), `v3-fw` (app.c integration, CI dev-v3-fw, emulator, CPU, demo WAV; log plan/v3-log-fw.md).
+> After a drop: read each log on its branch, resume each helper from its log (don't restart), merge all into v3-orrery.
+> MVP done = plan/v3-orrery.md "Done means"; then give Mark the emulator steps + the demo WAV.
+
 > **16 Nov 2026: v2 MVP READY FOR MARK TO TEST (read this first).** Mark wasn't happy with v1 (cheap bells, no synth
 > editing, stiff notes). New direction: **Murmuration 2, bouncing notes** (Tombola / Bouncy Notes feel) on **Mighty Arp's
 > synth engine** (Nick Culbertson, MPL-2.0). Spec: `plan/v2-bounce.md`. v1 kept: tag `v1-flock`, backup
