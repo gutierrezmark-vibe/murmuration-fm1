@@ -85,7 +85,8 @@ jobs:
         run: |
           if [ -d app/build ]; then
             ( cd app/build && zip -qr ../../../out/screens.zip host tests -i '*.png' '*.log' '*.ppm' ) || true
-          fi
+            ( cd app/build && zip -qr ../../../out/gen.zip gen -i '*.h' ) || true   # the generated headers (fonts:
+          fi                                                                         # Pillow), for host builds elsewhere
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
