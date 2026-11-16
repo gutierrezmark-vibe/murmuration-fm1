@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal, Nick Culbertson */
-/* Mighty Arp: an FM synth with a chance arpeggiator, a chorus, a ping-pong delay and a reverb with shimmer, for
+ * Copyright (C) 2026 Charles Vestal, Nick Culbertson
+ * Copyright (C) 2026 Mark Gutierrez (Murmuration 2's changes: the BOUNCE mode, its screen, the night-sky colours, the
+ * MUR2 saves) */
+/* Murmuration 2 (Murmur) is Mighty Arp with a bounce engine (bounce/bounce.c) as its first note source. What follows
+ * is Mighty Arp's own description, kept: Mighty Arp: an FM synth with a chance arpeggiator, a chorus, a ping-pong delay and a reverb with shimmer, for
  * generative playing: the player picks the notes, the arp picks when. From fm1-base's template. SPEC.md is the plan.
  *
  * The sound is dsp/engine.c, a unit of its own at -O2. This file is the rest: the settings, the sounds, the arp and
@@ -423,8 +426,9 @@ static uint32_t preset_wave(const preset_t *pr)
 }
 
 /* --------------------------------------------------------------- settings --- */
-/* "MARL": the settings record (another magic, or size: the settings as new) */
-#define SET_MAGIC 0x4C52414Du
+/* "MUR2": Murmuration 2's settings record (another magic, or size: the settings as new; so a Mighty Arp save, "MARL",
+ * or a Murmuration v1 save, "MUR1", is never misread) */
+#define SET_MAGIC 0x3252554Du
 #define SEQ_N 32u                        /* the sequence's steps, at most (LENGTH plays the first of them) */
 #define SEQ_REST 0xFFu
 typedef struct {
@@ -453,7 +457,8 @@ static const uint8_t SOUND_P[] = {P_TONE, P_STRIKE, P_DETUNE, P_VELO, P_ATTACK, 
                                   P_FREL, P_KEYTRK};
 #define NSOUNDP (sizeof SOUND_P)
 #define NUSER 16u
-#define USER_MAGIC 0x4355414Du           /* "MAUC": every knob (user_t); another magic, or size: an empty bank */
+#define USER_MAGIC 0x3255554Du           /* "MUU2": every knob (user_t); another magic, or size: an empty bank (Murmuration
+                                          * 2's own: Mighty Arp's "MAUC" bank is never read) */
 typedef char np_is_maucs[NP == 57u ? 1 : -1];   /* a knob added: bump USER_MAGIC (and SET_MAGIC) */
 typedef struct {
     uint8_t used, base;
@@ -3273,8 +3278,7 @@ static void header(uint32_t now)
         int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], C_NOW);   /* what just changed: yellow, as the knob turned */
         cv_text(x + 8, 6, &FONT_B, ui.msg[1], C_HI);
     } else {
-        cv_text(10, 6, &FONT_B, "MIGHTY", C_GRAY);
-        cv_text(10 + text_w(&FONT_B, "MIGHTY "), 6, &FONT_B, "ARP", C_HI);
+        cv_text(10, 6, &FONT_B, "MURMUR", C_GRAY);
         char nm[16];
         sound_title(set.preset, nm);
         cv_text(230 - text_w(&FONT_B, nm), 6, &FONT_B, nm, C_AMB);
@@ -3664,7 +3668,7 @@ static void draw(void)
     state_line(now);
 }
 
-/* the boot screen (APP_SPLASH): "Mighty" brushed over a chrome "ARP", a picture made by tools/make_splash.py
+/* the boot screen (APP_SPLASH): MURMUR under a night sky, a picture made by tools/make_splash.py
  * (splash.h, run-length RGB565), unpacked into the canvas in two bands (it holds 240 x 144) */
 #include "splash.h"
 void app_splash(void)

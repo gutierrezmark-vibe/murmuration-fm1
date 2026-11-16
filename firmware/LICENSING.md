@@ -1,6 +1,6 @@
-# Mighty Arp licensing
+# Murmuration 2 licensing
 
-Mighty Arp is free software under the **Mozilla Public License 2.0** (`MPL-2.0`, full text in `LICENSE`), file by
+Murmuration 2 (Murmur) is a fork of Mighty Arp by Nick Culbertson. Both are free software under the **Mozilla Public License 2.0** (`MPL-2.0`, full text in `LICENSE`), file by
 file. If you change one of its files and share the result, share that file's source under the MPL. It is built on
 [fm1-base](https://github.com/charlesvestal/fm1-base) and [felucca-bsp](https://github.com/hugelton/felucca-bsp)
 (`base/`, a git submodule), both MPL-2.0.
@@ -11,6 +11,7 @@ file. If you change one of its files and share the result, share that file's sou
 | --- | --- | --- |
 | The platform: `base/` (boot, USB and USB audio, the TRS jack, storage, the update path, screen, panel, the screen reader, the host simulator and the browser emulator, build and install tools) | [fm1-base](https://github.com/charlesvestal/fm1-base) by Charles Vestal and [felucca-bsp](https://github.com/hugelton/felucca-bsp), from [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (@kurogedelic), Hügelton Instruments, under MPL-2.0 with his permission ([felucca-bsp#4](https://github.com/hugelton/felucca-bsp/issues/4)) | MPL-2.0 |
 | `app/app.c`, `app/app.h`, `app/fm1.toml`, `app/words.tsv`, `.github/workflows/release.yml`, `build.sh`: the layout and the contract with the platform | fm1-base's template, Charles Vestal | MPL-2.0 |
+| `app/bounce/` (the bounce engine), the BOUNCE mode and its screen in `app/app.c`, the night-sky colours, `tools/make_splash.py`'s night sky, the bounce tests | Murmuration 2, Mark Gutierrez | MPL-2.0 |
 | `app/` (the settings and saves, the sounds, the arp, the sequencer, MIDI, the screen; `dsp/engine.c`, the FM voices, filter and effects), `app/tests/`, `tests/`, `tools/` | Mighty Arp, Nick Culbertson (with Charles Vestal's template code) | MPL-2.0 |
 | The chord voicings (LUSH, OPEN, OMNI) | Nick Culbertson's own, from his Macro MIDI Pad (MacroPicoMIDI) | MPL-2.0 |
 | The sounds | made by the engine: no samples | MPL-2.0 |
@@ -28,9 +29,9 @@ fm1-base's own parts and their licences are in `base/LICENSING.md` and `base/CRE
 ## Trademarks
 
 "Felucca" and "Hügelton Instruments" are names of Hügelton Instruments. "M-VAVE" and "FM-1" are trademarks of their
-respective owners, used here only to say what hardware Mighty Arp runs on. Mighty Arp is independent firmware; it
+respective owners, used here only to say what hardware Murmuration runs on. Murmuration is independent firmware; it
 is not affiliated with, endorsed by or supported by any of them.
 
 ## Radio
 
-Mighty Arp never enables the Bluetooth / Wi-Fi radio of the hardware (`ble = false` in `app/fm1.toml`).
+Murmuration (like Mighty Arp) never enables the Bluetooth / Wi-Fi radio of the hardware (`ble = false` in `app/fm1.toml`).

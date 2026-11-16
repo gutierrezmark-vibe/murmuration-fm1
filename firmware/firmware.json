@@ -1,20 +1,18 @@
 {
   "schema": 1,
-  "id": "mightyarp",
-  "name": "Mighty Arp",
-  "author": "Moby Pixel",
+  "id": "murmur",
+  "name": "Murmuration",
+  "author": "Mark Gutierrez",
   "license": "MPL-2.0",
-  "tagline": "An FM synth with a chance arpeggiator and a step sequencer, for generative playing",
-  "description": "Mighty Arp, from the creator of Mighty Synth Sampler, is a 4-op FM/subtractive synth built around a chance arpeggiator. Just hold a chord and let chance play the melody. 50 sounds plus a RANDOM mode that invents new ones, a 32-step sequencer, chords, effects and more.",
-  "tags": ["synth", "fm", "generative", "sequencer", "chords"],
-  "install": "https://nickculbertson.github.io/FM1-Mighty-Arp/install/",
-  "site": "https://nickculbertson.github.io/FM1-Mighty-Arp/",
-  "source": "https://github.com/NickCulbertson/FM1-Mighty-Arp",
-  "screenshot": "app/docs/img/home.png",
+  "tagline": "Bouncing notes: balls in a spinning shape under a night sky, every wall a note of the scale",
+  "description": "Murmuration 2: bouncing notes. Balls bounce inside a slowly spinning shape in a night sky; every wall is a note of the scale, and a ball hitting it plays that note, louder and brighter the harder it hits. Gravity, spin, bounce and wind keep the rhythm tumbling; a key drops in a ball that sings its own note. A 4-op FM / subtractive synth (from Mighty Arp) with pages for its envelopes, filter, LFO and effects, plus Mighty Arp's arp, sequencer and keys modes.",
+  "tags": ["synth", "fm", "generative", "physics"],
+  "source": "https://github.com/gutierrezmark-vibe/murmuration-fm1",
+  "screenshot": "docs/img/v2-bounce.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
     "features": ["usb-audio-in", "usb-audio-out", "second-core", "velocity", "pressure", "screen-reader"]
   },
-  "credits": "Built on fm1-base by Charles Vestal and felucca-bsp"
+  "credits": "Sound engine and synth pages from Mighty Arp by Nick Culbertson (Moby Pixel), MPL-2.0. Built on fm1-base by Charles Vestal and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments). Murmuration v1 was a fork of AMB-1 by Charles Vestal."
 }

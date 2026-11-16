@@ -5,7 +5,7 @@ set -u
 cd "$(dirname "$0")/.."
 B=app/build
 OUT=$B/tests
-H=$B/host/mightyarp_host                 # NAME_host: fm1.toml's name in lower case
+H=$B/host/murmur_host                 # NAME_host: fm1.toml's name in lower case
 FAIL=0
 mkdir -p "$OUT"
 run() {

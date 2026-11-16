@@ -72,6 +72,7 @@ jobs:
           mkdir -p ../out
           cp "app/build/$pkg.fwsc" "app/build/$pkg.bin" ../out/
           [ -f app/build/firmware.json ] && cp app/build/firmware.json ../out/ || true
+          cp app/splash.h app/build/splash.png ../out/          # the boot screen as built (made by tools/make_splash.py)
           ( cd ../out && sha256sum * | tee SHA256SUMS )
 
       - name: Tests (Mighty Arp's host simulator scripts, plus Murmur's)

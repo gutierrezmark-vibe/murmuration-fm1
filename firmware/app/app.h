@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal, Nick Culbertson */
-/* Mighty Arp: an FM synth with a chance arpeggiator, delay and reverb, for generative playing. From fm1-base's
- * template. This header is the app's half of the contract with the platform (device/unity.c, host/plat_host.c). */
+ * Copyright (C) 2026 Charles Vestal, Nick Culbertson
+ * Copyright (C) 2026 Mark Gutierrez (Murmuration 2's changes) */
+/* Murmuration 2 (Murmur): bouncing notes in a night sky, on Mighty Arp's FM synth (its arp, sequencer and keys modes
+ * kept). Forked from Mighty Arp by Nick Culbertson, itself from fm1-base's template. This header is the app's half of the contract with the platform (device/unity.c, host/plat_host.c). */
 #pragma once
 #include <stdint.h>
 #include "plat.h"
 
-#define APP_NAME "MIGHTY ARP"
-#define APP_SPLASH_RGB RGB(255, 46, 151)
+#define APP_NAME "MURMUR"
+#define APP_SPLASH_RGB RGB(150, 205, 255)   /* pale sky blue */
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_TOUCH                        /* velocity and pressure from the keys (lib/touch.h) */
 #define APP_OVERLOAD                     /* the render ran late: app_overload sheds voices */

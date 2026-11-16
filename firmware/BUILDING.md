@@ -1,4 +1,4 @@
-# Building Mighty Arp
+# Building Murmuration 2 (from Mighty Arp's BUILDING.md)
 
 Mighty Arp is an app on [fm1-base](https://github.com/charlesvestal/fm1-base) (`base/`, a git submodule, with
 felucca-bsp inside it). Clone with `--recursive`, or after cloning:
@@ -12,9 +12,9 @@ makes, in `app/build/`:
 
 | File | What |
 | --- | --- |
-| `mightyarp.bin` | the firmware app |
+| `murmur.bin` | the firmware app |
 | `loader/ota.bin` | the update loader (felucca-bsp's) |
-| `mightyarp.fwsc` | the installable package (app + loader) |
+| `murmur.fwsc` | the installable package (app + loader) |
 
 ## Prerequisites (macOS)
 
@@ -40,9 +40,9 @@ On Linux x86-64 the toolchain runs natively and no container is needed.
 ## Build
 
 ```
-./build.sh                    # app/build/mightyarp.fwsc
-./build.sh --release X.Y      # app/build/mightyarp-X.Y.fwsc, identity FM-1_6279XXYYZZ
-./build.sh --host             # the simulator: app/build/host/mightyarp_host
+./build.sh                    # app/build/murmur.fwsc
+./build.sh --release X.Y      # app/build/murmur-X.Y.fwsc, identity FM-1_6876XXYYZZ
+./build.sh --host             # the simulator: app/build/host/murmur_host
 ./build.sh --web              # the browser emulator: app/build/emu/ (serve it over http)
 ```
 
@@ -50,10 +50,10 @@ On Linux x86-64 the toolchain runs natively and no container is needed.
 `PYTHON` the Python that runs the build. The build also checks the image, RAM and pool sizes, that register access
 stays in felucca-bsp, and that no double-precision code is linked.
 
-Mighty Arp's package identity is `FM-1_6279` (`id_prefix` in `app/fm1.toml`): development builds report
-`FM-1_627900`, releases the prefix and the version's two numbers, two digits each: 1.3 is `FM-1_62790103`, 8 digits,
+Murmuration's package identity is `FM-1_6876` (`id_prefix` in `app/fm1.toml`): development builds report
+`FM-1_687600`, releases the prefix and the version's two numbers, two digits each: 1.3 is `FM-1_68760103`, 8 digits,
 the longest the Firmware Hub takes. `tools/xxyy.py`, which `build.sh` and `tools/make_pages.sh` run, makes fm1-base's
-build leave out its patch digits and its site builder take them, so releases are X.Y only. (1.1 had `FM-1_6279010100`, 1.2 `FM-1_6279010200`, 1.0 `FM-1_62791001010000`.) The part
+build leave out its patch digits and its site builder take them, so releases are X.Y only. (1.1 had `FM-1_6876010100`, 1.2 `FM-1_6876010200`, 1.0 `FM-1_68761001010000`.) The part
 before the version stays the same for every release, so updates install over
 each other and keep what players saved.
 
@@ -69,7 +69,7 @@ sound (`sounds.txt`, made from the sound list by `tests/make_sounds_test.py`), t
 the sequencer, presets and saves across a reboot, MIDI and clock, panics, overload and recovery. Screenshots land
 in `app/build/host/`.
 
-`app/build/host/mightyarp_host SCRIPT OUTDIR` runs one script. The commands are listed at the top of
+`app/build/host/murmur_host SCRIPT OUTDIR` runs one script. The commands are listed at the top of
 `base/host/plat_host.c`, and Mighty Arp's own checks (`expect NAME`) in `app_expect()` at the end of `app/app.c`.
 
 ## Install
@@ -77,7 +77,7 @@ in `app/build/host/`.
 From the command line (needs `pip3 install mido python-rtmidi`):
 
 ```
-python3 base/tools/fm1_install.py app/build/mightyarp.fwsc
+python3 base/tools/fm1_install.py app/build/murmur.fwsc
 ```
 
 Installing firmware is at your own risk. If the FM-1 no
@@ -91,7 +91,7 @@ A release is built on GitHub from its tag, so anyone can check that the package 
 [`zvenson/fm1-build` at `v1`](https://github.com/zvenson/fm1-build/tree/v1). The builder checks out the tagged
 commit, installs JieLi's Linux toolchain and the AC79 SDK at its fixed tag, runs `./build.sh --release X.Y` (with
 fm1-base and felucca-bsp at the commits this one links) and `tests/run_tests.sh` (a failing test stops the
-release), then signs build provenance for `mightyarp-X.Y.fwsc` and `mightyarp-X.Y-app.bin`. The Firmware Hub shows
+release), then signs build provenance for `murmur-X.Y.fwsc` and `murmur-X.Y-app.bin`. The Firmware Hub shows
 such packages as built from source.
 
 1. Optionally write the notes first, as a draft release named after the tag (`vX.Y`): the workflow keeps a draft's
@@ -111,10 +111,10 @@ To check a downloaded package yourself (GitHub CLI, signed in):
 tag=vX.Y repo=NickCulbertson/FM1-Mighty-Arp
 gh release download "$tag" --repo "$repo" --dir build/verify --pattern '*.fwsc'
 git fetch origin "refs/tags/$tag:refs/tags/$tag"
-gh attestation verify "build/verify/mightyarp-${tag#v}.fwsc" --repo "$repo" \
+gh attestation verify "build/verify/murmur-${tag#v}.fwsc" --repo "$repo" \
   --signer-workflow zvenson/fm1-build/.github/workflows/build.yml \
   --source-ref "refs/tags/$tag" --source-digest "$(git rev-parse "$tag^{commit}")"
 ```
 
-A local release build (`./build.sh --release X.Y`, package `app/build/mightyarp-X.Y.fwsc`) is still how to try one
+A local release build (`./build.sh --release X.Y`, package `app/build/murmur-X.Y.fwsc`) is still how to try one
 on the FM-1 before tagging.

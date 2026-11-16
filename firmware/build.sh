@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build this firmware with fm1-base (base/, a git submodule).
+# Build Murmuration 2 (Murmur; forked from Mighty Arp by Nick Culbertson, MPL-2.0) with fm1-base (base/, a git submodule).
 #   ./build.sh [--release X.Y] [--no-ble] [--host | --web]
 #   JIELI_TOOLCHAIN  JieLi Linux toolchain (default: ~/.jieli/toolchain)
 #   AC79_SDK         JieLi AC79 SDK checkout (default: ~/fw-AC79_AIoT_SDK)
@@ -28,8 +28,5 @@ fi
 if ! command -v emcc >/dev/null 2>&1 && [ -f "${EMSDK:-$HOME/emsdk}/emsdk_env.sh" ]; then
     . "${EMSDK:-$HOME/emsdk}/emsdk_env.sh" >/dev/null 2>&1
 fi
-"$PY" tools/xxyy.py build.py app "$@"            # fm1-base's build, with Mighty Arp's 8-digit release identity
-case " $* " in                           # the emulator page shows the name with its space (fm1.toml's has none: it
-*" --web "*)                             # names the build's files)
-    sed -i.bak 's/MightyArp/Mighty Arp/g' app/build/emu/index.html && rm -f app/build/emu/index.html.bak ;;
-esac
+"$PY" tools/make_splash.py app/build/splash.png >/dev/null   # the MURMUR boot screen -> app/splash.h (Pillow)
+"$PY" tools/xxyy.py build.py app "$@"            # fm1-base's build, with an 8-digit release identity (Mighty Arp's tools/xxyy.py)
