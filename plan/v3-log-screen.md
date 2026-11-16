@@ -45,3 +45,4 @@ static void orr_draw(uint32_t now)
  * on ui.redraw. The screen leaves its last band's transfer running; the next cv_begin's lcd_sync waits for it. */
 ```
 Words for the screen reader: orr_screen_part_name(part) gives "SUN", "PLANETS", "MOON", "COMET", "DRUMS".
+- 2026-11-16 13:43 paler moon with its own faint orbit. First previews in firmware/docs/img/v3-preview-*.png (from the scripted stand-in view; to be redone from the real composer when it lands).

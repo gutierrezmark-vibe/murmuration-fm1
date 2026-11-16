@@ -756,12 +756,25 @@ static void os_beads(const os_planet_t *pl, int front)
     }
 }
 
+static void os_moon_orbit(int front)     /* the moon's own small orbit: faint */
+{
+    uint32_t k;
+    os_pt_t p0 = os_proj(orsc.moon_r, 0.0f, 0.0f), p1;
+    for (k = 1; k <= 32u; k++) {
+        float th = (float)k / 32.0f;
+        p1 = os_proj(orsc.moon_r * os_cosf(th), orsc.moon_r * os_sinf(th), 0.0f);
+        if (((p0.z + p1.z) < 0.0f) == (front != 0) && (k & 1u))
+            os_line(p0.x, p0.y, p1.x, p1.y, OS_MOON, front ? 60 : 30, front ? 60 : 30);
+        p0 = p1;
+    }
+}
+
 static void os_moon(void)
 {
     float R = 2.6f * orsc.moon.s;
     os_glow(orsc.moon.x, orsc.moon.y, R * 3.0f, OS_MOON, 60u);
     os_sphere(orsc.moon.x, orsc.moon.y, R, OS_MOON, -(orsc.moon.x - (float)OS_OX), (orsc.moon.y - (float)OS_OY) * -1.0f,
-              orsc.moon.z, 0.0f, 0);
+              orsc.moon.z, 0.6f, 0);         /* (a pale moon: its night side still catches some light) */
 }
 
 static void os_comet(void)
@@ -1258,6 +1271,8 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
             os_beads(&orsc.p[k], 0);
         }
     os_beat_ring(0, 1.0f);
+    if (orsc.moon_on)
+        os_moon_orbit(0);
     for (k = 0; k < orsc.nobj && orsc.obj[k].z > 0.0f; k++)
         os_body(&orsc.obj[k]);
     os_sun(w, orsc.world);
@@ -1267,6 +1282,8 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
             os_beads(&orsc.p[k], 1);
         }
     os_beat_ring(1, 1.0f);
+    if (orsc.moon_on)
+        os_moon_orbit(1);
     for (k = 0; k < orsc.nobj; k++)
         if (orsc.obj[k].z <= 0.0f)
             os_body(&orsc.obj[k]);
