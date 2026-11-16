@@ -53,7 +53,15 @@ static const char *const OS_PART[ORR_NPART] = {"SUN", "PLANETS", "MOON", "COMET"
 static inline const char *orr_screen_part_name(uint32_t part) { return OS_PART[part % ORR_NPART]; }
 
 /* ------------------------------------------------------------------------------------------------- tables --- */
-#define OS_BAND 120                      /* rows a band: the screen in two */
+/* the bands: the canvas (240 x 144) as two halves of 72 rows, drawn in turn: one is drawn while the other's transfer
+ * runs (the panel's SPI takes ~21 ms a full screen; lcd_blit waits for the transfer before it, so a half is free
+ * again by the time it is drawn into). Bands: rows 0-71, 72-143, 144-215, 216-239 */
+#define OS_HALF 72
+#if CV_MAX >= 2u * 240u * OS_HALF
+#define OS_HALVES 2
+#else
+#define OS_HALVES 1                      /* (a smaller canvas: one half, the transfers waited for) */
+#endif
 #define OS_OX 120                        /* the sun on the screen */
 #define OS_OY 130
 #define OS_RMAX 104.0f                   /* the outermost orbit, px */
@@ -67,7 +75,8 @@ static uint8_t os_sqrt_t[257];           /* sqrt(1 - i/256) x 255: a sphere's de
 static uint8_t os_neb[OS_NEB * OS_NEB];
 static int8_t os_hv[240], os_vg[240];    /* the sky's vignette across, and its gradient down */
 static uint16_t os_ramp[64];             /* the sky's colours, swapped for the canvas */
-static int32_t os_by;                    /* the band being drawn: its first screen row */
+static int32_t os_by, os_bh;             /* the band being drawn: its first screen row, its rows */
+static uint16_t *os_fb;                  /* and its pixels (a half of the canvas) */
 static const uint8_t OS_BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
 #define OS_NSTAR 120
@@ -200,10 +209,10 @@ static inline void os_add(int32_t x, int32_t y, os_rgb_t c, uint32_t a)
     int32_t row = y - os_by;
     uint32_t px, d, r, g, b;
     uint16_t *p;
-    if ((uint32_t)x >= 240u || (uint32_t)row >= OS_BAND || !a)
+    if ((uint32_t)x >= 240u || (uint32_t)row >= (uint32_t)os_bh || !a)
         return;
     OS_STAT();
-    p = &cv_px[(uint32_t)row * 240u + (uint32_t)x];
+    p = &os_fb[(uint32_t)row * 240u + (uint32_t)x];
     d = (uint32_t)OS_BAYER[(x & 3) | ((y & 3) << 2)] << 7;
     px = swap16(*p);
     r = (px >> 11) + ((c.r * a + d) >> 11);
@@ -216,10 +225,10 @@ static inline void os_blend(int32_t x, int32_t y, uint16_t c, uint32_t a)   /* o
 {
     int32_t row = y - os_by;
     uint16_t *p;
-    if ((uint32_t)x >= 240u || (uint32_t)row >= OS_BAND || !a)
+    if ((uint32_t)x >= 240u || (uint32_t)row >= (uint32_t)os_bh || !a)
         return;
     OS_STAT();
-    p = &cv_px[(uint32_t)row * 240u + (uint32_t)x];
+    p = &os_fb[(uint32_t)row * 240u + (uint32_t)x];
     *p = swap16(a >= 256u ? c : mix565(swap16(*p), c, a));
 }
 
@@ -232,12 +241,12 @@ static void os_glow(float cx, float cy, float R, os_rgb_t c, uint32_t a)
         return;
     y0 = (int32_t)(cy - R);
     y1 = (int32_t)(cy + R) + 1;
-    if (y1 < os_by || y0 >= os_by + OS_BAND)
+    if (y1 < os_by || y0 >= os_by + os_bh)
         return;
     if (y0 < os_by)
         y0 = os_by;
-    if (y1 > os_by + OS_BAND)
-        y1 = os_by + OS_BAND;
+    if (y1 > os_by + os_bh)
+        y1 = os_by + os_bh;
     x0 = (int32_t)(cx - R);
     x1 = (int32_t)(cx + R) + 1;
     if (x0 < 0)
@@ -267,7 +276,7 @@ static void os_line(float x0, float y0, float x1, float y1, os_rgb_t c, int32_t 
 {
     float dx = x1 - x0, dy = y1 - y0;
     int32_t i0, i1, i, n, q, gq, aq, as;
-    if (fm_maxf(y0, y1) < (float)(os_by - 2) || fm_minf(y0, y1) > (float)(os_by + OS_BAND + 1))
+    if (fm_maxf(y0, y1) < (float)(os_by - 2) || fm_minf(y0, y1) > (float)(os_by + os_bh + 1))
         return;
     if (fm_fabsf(dx) >= fm_fabsf(dy)) {
         if (dx < 0.0f) {
@@ -311,7 +320,7 @@ static void os_line(float x0, float y0, float x1, float y1, os_rgb_t c, int32_t 
         aq = a0 << 8;
         as = n ? ((a1 - a0) << 8) / n : 0;
         lo = os_by - 1;
-        hi = os_by + OS_BAND;
+        hi = os_by + os_bh;
         if (i0 < lo) {
             q += gq * (lo - i0); aq += as * (lo - i0); i0 = lo;
         }
@@ -333,10 +342,10 @@ static void os_darken(int32_t y0, int32_t y1, uint32_t k)
     int32_t y, x;
     if (y0 < os_by)
         y0 = os_by;
-    if (y1 > os_by + OS_BAND)
-        y1 = os_by + OS_BAND;
+    if (y1 > os_by + os_bh)
+        y1 = os_by + os_bh;
     for (y = y0; y < y1; y++) {
-        uint16_t *p = &cv_px[(uint32_t)(y - os_by) * 240u];
+        uint16_t *p = &os_fb[(uint32_t)(y - os_by) * 240u];
         for (x = 0; x < 240; x++) {
             uint32_t c = swap16(p[x]);
             uint32_t r = ((c >> 11) * k) >> 8, g = (((c >> 5) & 63u) * k) >> 8, b = ((c & 31u) * k) >> 8;
@@ -537,10 +546,10 @@ static void os_sky(void)                 /* the band's every pixel: the nebula o
     int32_t y, x, cx;
     int32_t off = (int32_t)(orsc.t * 0.10f * 256.0f) & ((256 << 8) - 1);   /* drifting left, 1 px in 10 s */
     int32_t row[OS_NEB + 1];
-    for (y = os_by; y < os_by + OS_BAND; y++) {
+    for (y = os_by; y < os_by + os_bh; y++) {
         int32_t cy = y >> 2, ty = (y & 3) << 6;
         const uint8_t *m0 = &os_neb[(cy & (OS_NEB - 1)) * OS_NEB], *m1 = &os_neb[((cy + 1) & (OS_NEB - 1)) * OS_NEB];
-        uint16_t *p = &cv_px[(uint32_t)(y - os_by) * 240u];
+        uint16_t *p = &os_fb[(uint32_t)(y - os_by) * 240u];
         int32_t vg = os_vg[y];
         const uint8_t *by = &OS_BAYER[(y & 3) << 2];
         for (cx = 0; cx < OS_NEB; cx++)
@@ -566,7 +575,7 @@ static void os_stars(void)               /* three layers drifting at three speed
         int32_t ix, y = os_sy[i];
         uint32_t a, f;
         os_rgb_t c = (ph & 7u) == 0u ? OS_PALE : (ph & 7u) == 1u ? (os_rgb_t){255, 200, 170} : (os_rgb_t){200, 220, 255};
-        if (y < os_by - 2 || y > os_by + OS_BAND + 1)
+        if (y < os_by - 2 || y > os_by + os_bh + 1)
             continue;
         fx -= 256.0f * fm_floorf(fx / 256.0f);
         x = fx;
@@ -608,7 +617,7 @@ static void os_sphere(float cx, float cy, float R, os_rgb_t hue, float lx, float
     ilz = (int32_t)(lz / ll * 256.0f);
     y0 = (int32_t)(cy - R - 1.0f);
     y1 = (int32_t)(cy + R + 2.0f);
-    if (y1 < os_by || y0 >= os_by + OS_BAND)
+    if (y1 < os_by || y0 >= os_by + os_bh)
         return;
     x0 = (int32_t)(cx - R - 1.0f);
     x1 = (int32_t)(cx + R + 2.0f);
@@ -899,9 +908,9 @@ static void os_signature_sky(const os_world_t *w, uint32_t style)   /* behind th
             float ray = 0.5f + 0.5f * os_sinf(fx * 31.0f + orsc.t * 0.25f + 2.0f * os_sinf(fx * 4.0f));
             float inten = fold * fold * (0.35f + 0.65f * ray * ray);
             int32_t yb = (int32_t)base, y0 = yb - 70, y1 = yb + 8;
-            if (inten < 0.03f || y1 < os_by || y0 >= os_by + OS_BAND)
+            if (inten < 0.03f || y1 < os_by || y0 >= os_by + os_bh)
                 continue;
-            for (y = y0 < os_by ? os_by : y0; y <= y1 && y < os_by + OS_BAND; y++) {
+            for (y = y0 < os_by ? os_by : y0; y <= y1 && y < os_by + os_bh; y++) {
                 float u = y <= yb ? (float)(y - y0) / 70.0f : 1.0f - (float)(y - yb) / 8.0f;
                 uint32_t a = (uint32_t)(inten * u * u * 170.0f);
                 os_rgb_t c = y > yb - 6 ? os_mix(w->accent, (os_rgb_t){220, 255, 236}, 0.5f)
@@ -1158,7 +1167,7 @@ static void os_world_card(const orr_screen_in_t *in, const orr_view_t *v)   /* A
     uint16_t c;
     if (a <= 0.0f)
         return;
-    os_darken(os_by, os_by + OS_BAND, (uint32_t)(256.0f - 150.0f * a));
+    os_darken(os_by, os_by + os_bh, (uint32_t)(256.0f - 150.0f * a));
     grow = fm_minf(1.0f, (float)ms / 700.0f);
     grow = 1.0f - (1.0f - grow) * (1.0f - grow);
     num[6] = (char)('1' + (v->world & 7u));
@@ -1207,12 +1216,16 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
 {
     uint32_t k;
     const os_world_t *w = &OS_WORLD[orsc.world];
-    lcd_sync();                          /* the last band's transfer may still read the canvas */
+    static uint32_t half;
+    half = (half + 1u) % OS_HALVES;
+    if (OS_HALVES == 1)
+        lcd_sync();                      /* one half: its last transfer may still read it */
+    os_fb = cv_px + half * 240u * OS_HALF;
     cv_w = 240;
-    cv_h = OS_BAND;
-    cv_oy = -os_by;                      /* screen coordinates: cv_text draws this band's part */
-    cv_y0 = 0;
-    cv_y1 = OS_BAND;
+    cv_h = OS_HALVES * OS_HALF;
+    cv_y0 = (int32_t)(half * OS_HALF);   /* cv_text: screen rows into this half */
+    cv_y1 = cv_y0 + os_bh;
+    cv_oy = cv_y0 - os_by;
     os_sky();
     os_stars();
     os_signature_sky(w, orsc.world);
@@ -1248,7 +1261,7 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
         else
             os_footer(v);
     }
-    cv_blit(0, (uint32_t)os_by);
+    lcd_blit(0, (uint32_t)os_by, 240u, (uint32_t)os_bh, os_fb);   /* left running: the next band is drawn meanwhile */
 }
 
 static void orr_screen_draw(const orr_view_t *v, const orr_screen_in_t *in)
@@ -1280,7 +1293,9 @@ static void orr_screen_draw(const orr_view_t *v, const orr_screen_in_t *in)
         }
     }
     os_sky_ramp();
-    for (os_by = 0; os_by < 240; os_by += OS_BAND)
+    for (os_by = 0; os_by < 240; os_by += OS_HALF) {
+        os_bh = 240 - os_by < OS_HALF ? 240 - os_by : OS_HALF;
         os_band(v, in);
+    }
     orsc.frame++;
 }
