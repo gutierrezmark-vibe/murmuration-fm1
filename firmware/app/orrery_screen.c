@@ -815,6 +815,52 @@ static void os_body(const os_obj_t *o)
     }
 }
 
+static void os_plane_ring(float r, os_rgb_t c, float a, int front)   /* a circle in the orbital plane round the sun */
+{
+    uint32_t k, n = r > 60.0f ? 64u : 40u;
+    os_pt_t p0, p1;
+    if (a < 3.0f)
+        return;
+    p0 = os_proj(r, 0.0f, 0.0f);
+    for (k = 1; k <= n; k++) {
+        float th = (float)k / (float)n;
+        p1 = os_proj(r * os_cosf(th), r * os_sinf(th), 0.0f);
+        if (((p0.z + p1.z) < 0.0f) == (front != 0))
+            os_line(p0.x, p0.y, p1.x, p1.y, c, (int32_t)a, (int32_t)a);
+        p0 = p1;
+    }
+}
+
+static void os_chord_ring(int front)     /* a new chord: a golden ring rolls out from the sun across the orbits */
+{
+    int32_t age = (int32_t)(orsc.now - orsc.chord_at);
+    float p;
+    if (age < 0 || age >= 1800 || orsc.frame < 2u)
+        return;
+    p = (float)age / 1800.0f;
+    p = 1.0f - (1.0f - p) * (1.0f - p) * 0.6f - (1.0f - p) * 0.4f;   /* fast out, easing */
+    os_plane_ring(14.0f + 125.0f * p, OS_GOLD, 300.0f * (1.0f - p) * (1.0f - p), front);
+    os_plane_ring(15.5f + 125.0f * p, OS_GOLD, 140.0f * (1.0f - p) * (1.0f - p), front);
+    os_plane_ring(11.0f + 122.0f * p, OS_PALE, 120.0f * (1.0f - p) * (1.0f - p), front);
+}
+
+static void os_meteor(void)              /* now and then a shooting star, high in the sky */
+{
+    uint32_t slot = orsc.now / 7000u, h = os_hash(slot * 2654435761u + 99u), age = orsc.now % 7000u;
+    float x0, y0, dx, dy, p, hx, hy;
+    if ((h & 3u) == 0u || age > 650u)    /* three slots in four; 0.65 s each */
+        return;
+    p = (float)age / 650.0f;
+    x0 = 20.0f + (float)(h >> 8 & 127u) * 1.4f;
+    y0 = 30.0f + (float)(h >> 16 & 63u);
+    dx = (h & 4u) ? 1.0f : -1.0f;
+    dy = 0.45f;
+    hx = x0 + dx * 120.0f * p;
+    hy = y0 + dy * 120.0f * p;
+    os_line(hx - dx * 26.0f, hy - dy * 26.0f, hx, hy, OS_PALE, 0, (int32_t)(220.0f * (1.0f - p * p)));
+    os_glow(hx, hy, 2.5f, OS_PALE, (uint32_t)(260.0f * (1.0f - p)));
+}
+
 /* the beat's ring: out from the sun in the orbital plane, fading over the beat */
 static void os_beat_ring(int front, float boost)
 {
@@ -1265,12 +1311,14 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
     os_sky();
     os_stars();
     os_signature_sky(w, orsc.world);
+    os_meteor();
     for (k = 0; k < ORR_MAX_PLANETS; k++)   /* far halves of the orbits, the far beads */
         if (orsc.p[k].on) {
             os_orbit(&orsc.p[k], 0);
             os_beads(&orsc.p[k], 0);
         }
     os_beat_ring(0, 1.0f);
+    os_chord_ring(0);
     if (orsc.moon_on)
         os_moon_orbit(0);
     for (k = 0; k < orsc.nobj && orsc.obj[k].z > 0.0f; k++)
@@ -1282,6 +1330,7 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
             os_beads(&orsc.p[k], 1);
         }
     os_beat_ring(1, 1.0f);
+    os_chord_ring(1);
     if (orsc.moon_on)
         os_moon_orbit(1);
     for (k = 0; k < orsc.nobj; k++)

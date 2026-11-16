@@ -216,6 +216,7 @@ static const scene_t SCENES[] = {
     {"part-sun", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 1, 600},
     {"world-card", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 2, 900},
     {"align", 0, 5, 1, 0.3f, 0.0f, 70.0f, "C#m7", "BUILDING", 0, 0, 3, 700},
+    {"chord-change", 4, 4, 0, 0.0f, 0.0f, 77.3f, "Bbmaj7", "GROOVE", 0, 0, 0, 0},   /* (Dm7 until 0.5 s before) */
 };
 
 int main(int argc, char **argv)
@@ -242,6 +243,8 @@ int main(int argc, char **argv)
         for (f = 0; f < 40; f++) {           /* settle: 40 frames before the moment (the sky's crossfade) */
             uint32_t now = t0 - (39 - f) * 33u;
             fake_view(&v, sc, (float)now * 0.001f);
+            if (!strcmp(sc->name, "chord-change") && f < 25)
+                snprintf(v.chord, sizeof v.chord, "Dm7");
             fill_in(&in, sc, now);
             if (f == 39) {
                 shim_blits = shim_blit_px = 0;
