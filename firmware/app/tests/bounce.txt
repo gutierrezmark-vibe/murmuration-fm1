@@ -1,0 +1,102 @@
+# Murmuration 2: BOUNCE, the mode it starts in (tests/run_tests.sh runs it without MURMUR_MA_TESTS)
+wait 600
+shot boot.png
+expect arp 3
+expect page 23
+expect bn_balls 3
+expect tempo 96
+expect key 2
+expect scale 2
+# it plays on its own within 5 s, the notes out over USB MIDI too
+wait 4400
+expect bounce_notes >3
+expect voices >0
+expect midi_out >3
+shot bounce.png
+# a key drops a ball that sings that key's note (key 7 = C4, 60)
+expect bn_keys 0
+tapkey 7 100
+wait 30
+expect bn_keys 1
+expect bn_balls 4
+wait 6000
+expect bn_key_notes >0
+expect bn_key_last 60
+shot keyball.png
+# REC shakes: every ball kicked, the screen flashes
+tap REC
+expect bn_shake >40
+shot shake.png
+wait 400
+expect bn_shake 0
+expect hold 0
+# ALGO = SIDES, the knobs on HOME, HOME again, again SOUNDS, and round
+turn ALGO 2
+expect sides 7
+spin K1 10
+expect gravity 45
+spin K2 -50
+expect spin -8
+spin K4 2
+expect balls 5
+wait 300
+expect bn_balls 6
+tap HOME
+expect page 24
+spin K4 2
+expect quantize 2
+spin K3 -10
+expect length 38
+wait 1000
+shot bounce2.png
+tap HOME
+expect page 16
+tap HOME
+expect page 23
+# SEL on the bounce screen: the next scale (D DORIAN -> D MIXOLYDIAN)
+tap SEL
+expect scale 3
+expect page 23
+# SAVE (let go) saves; a power-on keeps the bounce settings, and it plays again
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 600
+expect arp 3
+expect page 23
+expect gravity 45
+expect spin -8
+expect balls 5
+expect sides 7
+expect quantize 2
+expect length 38
+expect scale 3
+wait 4000
+expect bounce_notes >2
+# SAVE held: the key balls go
+tapkey 9 100
+wait 30
+expect bn_keys 1
+press SAVE
+wait 1000
+release SAVE
+wait 50
+expect bn_keys 0
+# PLAY: BOUNCE -> ARP -> SEQ -> KEYS -> BOUNCE, HOME following
+tap PLAY
+expect arp 1
+expect page 0
+tap PLAY
+expect arp 2
+tap PLAY
+expect arp 0
+tap PLAY
+expect arp 3
+expect page 23
+# a key in BOUNCE is a ball, not a held note
+key 7 down 100
+wait 30
+expect held 0
+key 7 up
+wait 30

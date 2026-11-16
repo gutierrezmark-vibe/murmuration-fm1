@@ -4,14 +4,15 @@
   "name": "Murmuration",
   "author": "Mark Gutierrez",
   "license": "MPL-2.0",
-  "tagline": "A flock of notes that remembers its song",
-  "description": "Murmuration turns the M-VAVE FM-1 into a generative flock of notes. Birds of sound wander a night sky; turn Settle and they come home, one per beat, until they lock into a melody drawn as a constellation. Hatchling notes grow from it and fly off, gusts scatter the flock, and when it settles again the new tune remembers the old one.",
-  "tags": ["generative", "ambient", "fm"],
+  "tagline": "Bouncing notes: balls in a spinning shape under a night sky, every wall a note of the scale",
+  "description": "Murmuration 2: bouncing notes. Balls bounce inside a slowly spinning shape in a night sky; every wall is a note of the scale, and a ball hitting it plays that note, louder and brighter the harder it hits. Gravity, spin, bounce and wind keep the rhythm tumbling; a key drops in a ball that sings its own note. A 4-op FM / subtractive synth (from Mighty Arp) with pages for its envelopes, filter, LFO and effects, plus Mighty Arp's arp, sequencer and keys modes.",
+  "tags": ["synth", "fm", "generative", "ambient", "sequencer"],
   "source": "https://github.com/gutierrezmark-vibe/murmuration-fm1",
+  "screenshot": "docs/img/v2-bounce.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
-    "features": ["usb-audio-in", "screen-reader"]
+    "features": ["usb-audio-in", "usb-audio-out", "second-core", "velocity", "pressure", "screen-reader"]
   },
-  "credits": "Forked from AMB-1 by Charles Vestal. Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+  "credits": "Sound engine and synth pages from Mighty Arp by Nick Culbertson (Moby Pixel), MPL-2.0. Built on fm1-base by Charles Vestal and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments). Murmuration v1 was a fork of AMB-1 by Charles Vestal."
 }

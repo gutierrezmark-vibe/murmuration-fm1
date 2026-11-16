@@ -1,0 +1,324 @@
+# Mighty Arp in the host simulator: ./build.sh --host, then tests/run_tests.sh
+wait 600
+shot boot.png
+expect arp 1
+expect hold 0
+expect preset 0
+expect page 0
+# REC: NO HOLD -> HOLD
+tap REC
+wait 30
+expect hold 1
+# the arp at full chance: a held chord plays on every step (90 BPM 1/8: 3 steps a second)
+turn ALGO 40
+wait 50
+expect chance 100
+key 7 down 90
+key 11 down 90
+wait 50
+expect held 2
+wait 1000
+expect arp_notes >2
+expect voices >0
+expect midi_out >2
+shot home.png
+# HOLD keeps the chord after the keys go; a new chord replaces it
+key 7 up
+key 11 up
+wait 50
+expect held 2
+key 14 down 80
+wait 30
+expect held 1
+key 14 up
+wait 30
+# REC again: LATCH, each key on or off by itself
+tap REC
+wait 30
+expect hold 2
+key 7 down 90
+wait 30
+key 7 up
+wait 30
+expect held 2
+key 14 down 90
+wait 30
+key 14 up
+wait 30
+expect held 1
+key 7 down 90
+wait 30
+key 7 up
+wait 30
+expect held 0
+key 7 down 90
+wait 30
+key 7 up
+key 11 down 90
+wait 30
+key 11 up
+wait 30
+expect held 2
+# chance 0: the arp rests on every step
+turn ALGO -60
+wait 50
+expect chance 0
+wait 100
+expect arp_mark 0
+wait 3000
+expect arp_notes 0
+# HUMANIZE at 100 %: every step still plays, up to 40 ms late (6 steps in 2 s)
+turn ALGO 60
+wait 50
+expect chance 100
+tap SEQ
+wait 30
+expect page 6
+tap SEQ
+wait 30
+expect page 22
+spin K1 100
+wait 30
+expect humanize 100
+shot seq.png
+wait 100
+expect arp_mark 0
+wait 2000
+expect arp_notes >4
+expect arp_notes <8
+spin K1 -100
+wait 30
+# REC again: NO HOLD, and what no key holds goes
+tap REC
+wait 30
+expect hold 0
+expect held 0
+# keys only (PLAY off): the notes play as held, and a key let go goes
+tap PLAY
+wait 30
+tap PLAY
+wait 30
+expect arp 0
+key 7 down 100
+wait 30
+expect held 1
+wav note.wav
+wait 600
+wavstop
+expect peak_db_min -30
+key 7 up
+wait 30
+expect held 0
+# the pages: FX is DELAY, again REVERB, again DELAY
+tap FX
+wait 30
+expect page 7
+shot delay.png
+tap FX
+wait 30
+expect page 8
+shot reverb.png
+tap FX
+wait 30
+expect page 10
+shot chorus.png
+tap FX
+wait 30
+expect page 7
+tap EDIT
+wait 30
+expect page 4
+shot edit.png
+tap LFO
+wait 30
+expect page 3
+shot lfo.png
+tap GLO
+wait 30
+expect page 9
+shot global.png
+tap SEL
+wait 30
+expect page 1
+shot sound.png
+tap HOME
+wait 30
+expect page 0
+# HOME's SPACE turns the reverb's mix and length together (TINES EP: KEYS's reverb, 40 and 55)
+expect rev_mix 40
+expect rev_len 55
+spin K3 10
+wait 30
+expect rev_mix 50
+expect rev_len 65
+# a page, a knob, a sound (its effects with it), then SAVE and a reboot keep them
+tap SEL
+wait 30
+turn K4 10
+wait 30
+expect velocity 70
+turn PRESET 2
+wait 30
+expect preset 2
+tap SAVE
+wait 30
+expect dirty 0
+reboot
+wait 600
+expect preset 2
+expect velocity 70
+expect rev_mix 40
+expect dly_time 4
+expect arp 0
+expect hold 0
+# MIDI in feeds the arp too
+tap PLAY
+wait 30
+expect arp_mark 0
+midi 90 3C 64
+wait 400
+expect held 1
+expect arp_notes >0
+midi 80 3C 00
+wait 50
+expect held 0
+# MIDI CH 2: channel 1 is not heard, channel 2 is
+tap GLO
+wait 30
+spin K2 2
+wait 30
+expect midi_ch 2
+midi 90 3C 64
+wait 100
+expect held 0
+midi 80 3C 00
+midi 91 3C 64
+wait 100
+expect held 1
+midi 81 3C 00
+wait 50
+expect held 0
+# EDIT draws the modulators' wave
+tap EDIT
+wait 30
+spin K4 -10
+spin K4 2
+wait 30
+expect wave 2
+shot edit_wave.png
+shot algo5.png
+spin K1 -10
+wait 30
+expect algo 0
+shot algo1.png
+spin K1 5
+spin K3 6
+wait 30
+expect algo 5
+shot algo6.png
+spin K1 2
+wait 30
+shot algo8.png
+# HOME with the arp off: the scope
+tap HOME
+wait 30
+tap PLAY
+wait 30
+tap PLAY
+wait 30
+expect arp 0
+key 7 down 100
+wait 400
+shot scope.png
+key 7 up
+wait 30
+spin PRESET 34
+wait 30
+key 7 down 100
+wait 600
+shot scope_saw.png
+key 7 up
+# EDIT again: OP 1..4, each operator's own; MOD WAVE sets the modulators' waves (TINES EP: ALGO 5, 2 and 4 modulate)
+tap HOME
+wait 30
+expect preset 24
+spin PRESET -36
+wait 30
+expect preset 0
+tap EDIT
+wait 30
+expect page 4
+expect algo 4
+spin K4 8
+wait 30
+expect wave 8
+expect op1_wave 0
+expect op2_wave 8
+expect op4_wave 8
+tap EDIT
+wait 30
+expect page 11
+expect op1_ratio 1
+spin K1 1
+wait 30
+expect op1_ratio 2
+shot op1.png
+tap EDIT
+tap EDIT
+tap EDIT
+wait 30
+expect page 14
+expect op4_ratio 20
+shot op4.png
+tap EDIT
+wait 30
+expect page 4
+# SEL again: VOICE. SOFT SAW is LEGATO with a glide; POLY plays a chord, MONO and LEGATO one note
+tap HOME
+wait 30
+expect arp 0
+spin PRESET 19
+wait 30
+expect preset 25
+tap SEL
+wait 30
+tap SEL
+wait 30
+expect page 15
+expect voice_mode 2
+expect glide >0
+shot voice.png
+key 7 down 100
+key 11 down 100
+wait 100
+expect voices 1
+key 7 up
+key 11 up
+wait 1500
+spin K1 -2
+wait 30
+expect voice_mode 0
+key 7 down 100
+key 11 down 100
+wait 100
+expect voices 2
+key 7 up
+key 11 up
+wait 1500
+spin K1 1
+wait 30
+expect voice_mode 1
+key 7 down 100
+key 11 down 100
+wait 100
+expect voices 1
+key 7 up
+key 11 up
+wait 30
+# a bass is MONO with no glide (FM BASS)
+spin PRESET 18
+wait 30
+expect preset 19
+expect voice_mode 1
+expect glide 0
+wait 30
