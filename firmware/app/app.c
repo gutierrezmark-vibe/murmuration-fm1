@@ -3882,16 +3882,23 @@ static void bounce_sky(uint32_t now)
             int32_t x0 = cx + (int32_t)(v->vx[k] * SKY_P + 0.5f), y0 = cy + (int32_t)(v->vy[k] * SKY_P + 0.5f);
             int32_t x1 = cx + (int32_t)(v->vx[k + 1] * SKY_P + 0.5f), y1 = cy + (int32_t)(v->vy[k + 1] * SKY_P + 0.5f);
             uint16_t c = f > 0.0f ? mix565(C_SHAPE, C_HI, (uint32_t)(fm_minf(f * 1.3f, 1.0f) * 256.0f)) : C_SHAPE;
+            float mx = (v->vx[k] + v->vx[k + 1]) * 0.5f, my = (v->vy[k] + v->vy[k + 1]) * 0.5f;
+            float d = fm_sqrtf(mx * mx + my * my), ox = d > 0.01f ? mx / d : 0.0f, oy = d > 0.01f ? my / d : 0.0f;
+            int32_t sx = ox > 0.0f ? 1 : -1, sy = oy > 0.0f ? 1 : -1, horiz = fm_fabsf(ox) > fm_fabsf(oy);
+            /* a soft second line just outside (a 2 px wall with a faint edge); lit, both full and a glow beyond */
+            uint16_t c2 = f > 0.08f ? c : mix565(bg, c, 100u);
+            if (horiz)
+                cv_line(x0 + sx, y0, x1 + sx, y1, c2);
+            else
+                cv_line(x0, y0 + sy, x1, y1 + sy, c2);
             cv_line(x0, y0, x1, y1, c);
-            if (f > 0.08f) {                 /* lit: thicker, its note name just outside its middle */
-                float mx = (v->vx[k] + v->vx[k + 1]) * 0.5f, my = (v->vy[k] + v->vy[k + 1]) * 0.5f;
-                float d = fm_sqrtf(mx * mx + my * my), ox = d > 0.01f ? mx / d : 0.0f, oy = d > 0.01f ? my / d : 0.0f;
-                int32_t sx = ox > 0.0f ? 1 : -1, sy = oy > 0.0f ? 1 : -1;
+            if (f > 0.08f) {                 /* lit: a glow outside, its note name just past its middle */
                 char nt[8];
-                if (fm_fabsf(ox) > fm_fabsf(oy))
-                    cv_line(x0 + sx, y0, x1 + sx, y1, c);
+                uint16_t c3 = mix565(bg, c, (uint32_t)(f * 120.0f));
+                if (horiz)
+                    cv_line(x0 + 2 * sx, y0, x1 + 2 * sx, y1, c3);
                 else
-                    cv_line(x0, y0 + sy, x1, y1 + sy, c);
+                    cv_line(x0, y0 + 2 * sy, x1, y1 + 2 * sy, c3);
                 if (f > 0.2f) {
                     int32_t tx = cx + (int32_t)((mx + ox * 0.13f) * SKY_P), ty = cy + (int32_t)((my + oy * 0.13f) * SKY_P);
                     note_text(v->wall_note[k], nt);
@@ -3899,6 +3906,12 @@ static void bounce_sky(uint32_t now)
                             mix565(bg, C_NOW, (uint32_t)(fm_minf(f * 1.5f, 1.0f) * 256.0f)));
                 }
             }
+        }
+        for (k = 0; k < v->sides; k++) {     /* the corners: small pale stars */
+            int32_t x0 = cx + (int32_t)(v->vx[k] * SKY_P + 0.5f), y0 = cy + (int32_t)(v->vy[k] * SKY_P + 0.5f);
+            cv_rect(x0 - 1, y0, 3, 1, STAR_C[2]);
+            cv_rect(x0, y0 - 1, 1, 3, STAR_C[2]);
+            cv_pset(x0, y0, STAR_C[3]);
         }
         for (i = 0; i < BN_MAX_BALLS; i++) { /* the balls: a fading trail, a glow, the ball; key balls cool */
             const bn_ball_view *b = &v->ball[i];
