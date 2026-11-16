@@ -5,3 +5,4 @@ firmware/docs/img/v3-preview-*, this log.
 
 - 2026-11-16 11:22 started: worktree made, read spec + app.c drawing (canvas max 240x144 px: full screen = 2 bands of 120 rows; FONT_L/M are capitals+digits only, so chord quality like 'm9' goes in FONT_B).
 - 2026-11-16 12:23 host shim (copies of gfx.c canvas/text + app.c knob arcs), Barlow font header (same set the app build makes), stand-in orrery.h until the composer's lands.
+- 2026-11-16 12:29 first orrery_screen.c + preview harness (screen_preview.c/.sh, PNG writer, screen_sheet.py contact sheets). Builds clean with -Werror; frames render. Next: stronger per-world identity, nebula, flare tone, planet lighting.
