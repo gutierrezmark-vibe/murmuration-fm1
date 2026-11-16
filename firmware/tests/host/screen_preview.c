@@ -238,7 +238,7 @@ int main(int argc, char **argv)
         double us;
         if (only && strcmp(only, sc->name))
             continue;
-        memset(&os, 0, sizeof os);
+        memset(&orsc, 0, sizeof orsc);
         for (f = 0; f < 40; f++) {           /* settle: 40 frames before the moment (the sky's crossfade) */
             uint32_t now = t0 - (39 - f) * 33u;
             fake_view(&v, sc, (float)now * 0.001f);

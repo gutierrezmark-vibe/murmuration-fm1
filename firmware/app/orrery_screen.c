@@ -50,7 +50,7 @@ typedef struct {
 } orr_screen_in_t;
 
 static const char *const OS_PART[ORR_NPART] = {"SUN", "PLANETS", "MOON", "COMET", "DRUMS"};
-static const char *orr_screen_part_name(uint32_t part) { return OS_PART[part % ORR_NPART]; }
+static inline const char *orr_screen_part_name(uint32_t part) { return OS_PART[part % ORR_NPART]; }
 
 /* ------------------------------------------------------------------------------------------------- tables --- */
 #define OS_BAND 120                      /* rows a band: the screen in two */
@@ -345,6 +345,14 @@ static void os_darken(int32_t y0, int32_t y1, uint32_t k)
     }
 }
 
+static void os_glass(int32_t y0, uint32_t k)   /* rows y0.. to the bottom dimmed to k/256, its top edge soft */
+{
+    int32_t i;
+    for (i = 0; i < 12; i++)
+        os_darken(y0 + i, y0 + i + 1, 256u - (256u - k) * (uint32_t)(i + 1) / 13u);
+    os_darken(y0 + 12, 240, k);
+}
+
 /* text with letter spacing sp, returns the end x; and its width */
 static int32_t os_text_sp(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c, int32_t sp)
 {
@@ -401,13 +409,13 @@ static struct {
     char chord[16];
     uint32_t chord_at;                   /* when the chord changed (ms) */
     uint32_t frame;
-} os;
+} orsc;
 
 /* the orbital plane (x right, z away, h up) to the screen */
 static os_pt_t os_proj(float x, float z, float h)
 {
     os_pt_t p;
-    float yc = h * os.cos_e + z * os.sin_e, zc = z * os.cos_e - h * os.sin_e, s = OS_CAM_D / (OS_CAM_D + zc);
+    float yc = h * orsc.cos_e + z * orsc.sin_e, zc = z * orsc.cos_e - h * orsc.sin_e, s = OS_CAM_D / (OS_CAM_D + zc);
     p.x = (float)OS_OX + x * s;
     p.y = (float)OS_OY - yc * s;
     p.z = zc;
@@ -419,10 +427,7 @@ static os_pt_t os_proj(float x, float z, float h)
 static os_pt_t os_orbit_pt(const os_planet_t *pl, float th)
 {
     float c = os_cosf(th), s = os_sinf(th), r = pl->a * (1.0f - pl->e * pl->e) / (1.0f + pl->e * c);
-    float x = r * c, z = r * s, h = z * os_sinf(pl->tilt) * os_cosf(th - pl->node) * 0.0f;
-    /* inclined orbit: lift by the angle from the node line */
-    h = r * os_sinf(th - pl->node) * pl->tilt;
-    return os_proj(x, z, h);
+    return os_proj(r * c, r * s, r * os_sinf(th - pl->node) * pl->tilt);   /* inclined: lifted off the node line */
 }
 
 /* the view -> the scene: everything projected once a frame (floats here: about 450 points) */
@@ -431,18 +436,18 @@ static void os_build(const orr_view_t *v, uint32_t now)
     uint32_t k, j, n = 0;
     float bigr = 0.0f;
     int32_t big = -1;
-    os.t = (float)now * 0.001f;
-    os.elev = 0.47f + 0.025f * os_sinf(os.t * 0.013f);   /* the camera breathes, very slowly */
-    os.sin_e = os_sinf(os.elev / FM_TWO_PI);
-    os.cos_e = os_cosf(os.elev / FM_TWO_PI);
-    os.flare = fm_clampf(v->flare, 0.0f, 1.0f);
-    os.tension = fm_clampf(v->tension, 0.0f, 1.0f);
-    os.glow = fm_clampf(v->sun_glow, 0.0f, 1.0f);
-    os.corona = fm_clampf(v->sun_corona, 0.0f, 1.0f);
-    os.beat_phase = v->beat_phase - fm_floorf(v->beat_phase);
+    orsc.t = (float)now * 0.001f;
+    orsc.elev = 0.47f + 0.025f * os_sinf(orsc.t * 0.013f);   /* the camera breathes, very slowly */
+    orsc.sin_e = os_sinf(orsc.elev / FM_TWO_PI);
+    orsc.cos_e = os_cosf(orsc.elev / FM_TWO_PI);
+    orsc.flare = fm_clampf(v->flare, 0.0f, 1.0f);
+    orsc.tension = fm_clampf(v->tension, 0.0f, 1.0f);
+    orsc.glow = fm_clampf(v->sun_glow, 0.0f, 1.0f);
+    orsc.corona = fm_clampf(v->sun_corona, 0.0f, 1.0f);
+    orsc.beat_phase = v->beat_phase - fm_floorf(v->beat_phase);
     for (k = 0; k < ORR_MAX_PLANETS; k++) {
         const orr_planet_view_t *pv = &v->planet[k];
-        os_planet_t *pl = &os.p[k];
+        os_planet_t *pl = &orsc.p[k];
         float ph = pv->phase / FM_TWO_PI;
         pl->on = pv->active;
         if (!pl->on)
@@ -469,37 +474,37 @@ static void os_build(const orr_view_t *v, uint32_t now)
             bigr = pl->size;
             big = (int32_t)k;
         }
-        os.obj[n].kind = OB_PLANET;
-        os.obj[n].i = (uint8_t)k;
-        os.obj[n++].z = pl->at.z;
+        orsc.obj[n].kind = OB_PLANET;
+        orsc.obj[n].i = (uint8_t)k;
+        orsc.obj[n++].z = pl->at.z;
     }
     if (big >= 0 && bigr > 5.0f)
-        os.p[big].ring = 1;
-    os.moon_on = v->moon_radius > 0.0f;
-    if (os.moon_on) {
+        orsc.p[big].ring = 1;
+    orsc.moon_on = v->moon_radius > 0.0f;
+    if (orsc.moon_on) {
         float mr = 12.0f + v->moon_radius * 16.0f, ph = v->moon_phase / FM_TWO_PI;
-        os.moon_r = mr;
-        os.moon = os_proj(mr * os_cosf(ph), mr * os_sinf(ph), 0.0f);
-        os.obj[n].kind = OB_MOON;
-        os.obj[n].i = 0;
-        os.obj[n++].z = os.moon.z;
+        orsc.moon_r = mr;
+        orsc.moon = os_proj(mr * os_cosf(ph), mr * os_sinf(ph), 0.0f);
+        orsc.obj[n].kind = OB_MOON;
+        orsc.obj[n].i = 0;
+        orsc.obj[n++].z = orsc.moon.z;
     }
-    os.comet_on = v->comet_active;
-    if (os.comet_on) {
-        os.comet = os_proj(v->comet_x * OS_RMAX, v->comet_y * OS_RMAX, 6.0f);
-        os.ntail = v->tail_n > ORR_TAIL_N ? ORR_TAIL_N : v->tail_n;
-        for (j = 0; j < os.ntail; j++)
-            os.tail[j] = os_proj(v->tail_x[j] * OS_RMAX, v->tail_y[j] * OS_RMAX, 6.0f);
-        os.obj[n].kind = OB_COMET;
-        os.obj[n].i = 0;
-        os.obj[n++].z = os.comet.z;
+    orsc.comet_on = v->comet_active;
+    if (orsc.comet_on) {
+        orsc.comet = os_proj(v->comet_x * OS_RMAX, v->comet_y * OS_RMAX, 6.0f);
+        orsc.ntail = v->tail_n > ORR_TAIL_N ? ORR_TAIL_N : v->tail_n;
+        for (j = 0; j < orsc.ntail; j++)
+            orsc.tail[j] = os_proj(v->tail_x[j] * OS_RMAX, v->tail_y[j] * OS_RMAX, 6.0f);
+        orsc.obj[n].kind = OB_COMET;
+        orsc.obj[n].i = 0;
+        orsc.obj[n++].z = orsc.comet.z;
     }
-    os.nobj = n;
+    orsc.nobj = n;
     for (k = 1; k < n; k++)                  /* far first */
-        for (j = k; j > 0 && os.obj[j].z > os.obj[j - 1].z; j--) {
-            os_obj_t t = os.obj[j];
-            os.obj[j] = os.obj[j - 1];
-            os.obj[j - 1] = t;
+        for (j = k; j > 0 && orsc.obj[j].z > orsc.obj[j - 1].z; j--) {
+            os_obj_t t = orsc.obj[j];
+            orsc.obj[j] = orsc.obj[j - 1];
+            orsc.obj[j - 1] = t;
         }
 }
 
@@ -508,8 +513,8 @@ static void os_sky_ramp(void)            /* 64 colours: ground .. low .. mid .. 
 {
     static const uint8_t AT[4] = {0, 22, 44, 63};
     uint32_t i, k;
-    float wash = os.flare * os.flare * 0.42f;
-    os_rgb_t tint = os_mix(OS_WORLD[os.world].edge, OS_PALE, 0.55f);
+    float wash = orsc.flare * orsc.flare * 0.42f;
+    os_rgb_t tint = os_mix(OS_WORLD[orsc.world].edge, OS_PALE, 0.55f);
     for (i = 0; i < 64u; i++) {
         os_rgb_t c;
         for (k = 0; k < 2u && i > AT[k + 1]; k++) {
@@ -518,9 +523,9 @@ static void os_sky_ramp(void)            /* 64 colours: ground .. low .. mid .. 
             k = 2;
         {
             float t = (float)(i - AT[k]) / (float)(AT[k + 1] - AT[k]);
-            c.r = (uint8_t)(os.sky[k][0] + (os.sky[k + 1][0] - os.sky[k][0]) * t);
-            c.g = (uint8_t)(os.sky[k][1] + (os.sky[k + 1][1] - os.sky[k][1]) * t);
-            c.b = (uint8_t)(os.sky[k][2] + (os.sky[k + 1][2] - os.sky[k][2]) * t);
+            c.r = (uint8_t)(orsc.sky[k][0] + (orsc.sky[k + 1][0] - orsc.sky[k][0]) * t);
+            c.g = (uint8_t)(orsc.sky[k][1] + (orsc.sky[k + 1][1] - orsc.sky[k][1]) * t);
+            c.b = (uint8_t)(orsc.sky[k][2] + (orsc.sky[k + 1][2] - orsc.sky[k][2]) * t);
         }
         c = os_mix(c, tint, wash * (0.30f + 0.70f * (float)i / 63.0f));
         os_ramp[i] = swap16(os_565(c));
@@ -530,7 +535,7 @@ static void os_sky_ramp(void)            /* 64 colours: ground .. low .. mid .. 
 static void os_sky(void)                 /* the band's every pixel: the nebula over the ground */
 {
     int32_t y, x, cx;
-    int32_t off = (int32_t)(os.t * 0.10f * 256.0f) & ((256 << 8) - 1);   /* drifting left, 1 px in 10 s */
+    int32_t off = (int32_t)(orsc.t * 0.10f * 256.0f) & ((256 << 8) - 1);   /* drifting left, 1 px in 10 s */
     int32_t row[OS_NEB + 1];
     for (y = os_by; y < os_by + OS_BAND; y++) {
         int32_t cy = y >> 2, ty = (y & 3) << 6;
@@ -557,7 +562,7 @@ static void os_stars(void)               /* three layers drifting at three speed
         uint32_t layer = i < 70u ? 0u : i < 106u ? 1u : 2u, ph = os_sp[i];
         static const float SPEED[3] = {0.12f, 0.33f, 0.8f};   /* px a second */
         static const uint16_t BRIGHT[3] = {70, 130, 230};
-        float fx = (float)os_sx[i] - os.t * SPEED[layer], x;
+        float fx = (float)os_sx[i] - orsc.t * SPEED[layer], x;
         int32_t ix, y = os_sy[i];
         uint32_t a, f;
         os_rgb_t c = (ph & 7u) == 0u ? OS_PALE : (ph & 7u) == 1u ? (os_rgb_t){255, 200, 170} : (os_rgb_t){200, 220, 255};
@@ -569,12 +574,12 @@ static void os_stars(void)               /* three layers drifting at three speed
         f = (uint32_t)((x - (float)ix) * 256.0f);
         a = BRIGHT[layer] * (uint32_t)(64u + (ph >> 2)) >> 7;
         {                                    /* the twinkle: a slow swell for most, a sharp glint for a few */
-            float tw = os_sinf(os.t * (0.15f + (float)(ph & 15u) * 0.03f) + (float)ph / 256.0f);
+            float tw = os_sinf(orsc.t * (0.15f + (float)(ph & 15u) * 0.03f) + (float)ph / 256.0f);
             a = (uint32_t)((float)a * (0.65f + 0.35f * tw));
             if ((ph & 31u) == 7u && tw > 0.93f)
                 a += (uint32_t)((tw - 0.93f) * 6000.0f);
         }
-        a = a + (uint32_t)((float)a * os.flare * 1.2f);
+        a = a + (uint32_t)((float)a * orsc.flare * 1.2f);
         os_add(ix, y, c, a * (256u - f) >> 8);
         os_add(ix + 1, y, c, a * f >> 8);
         if (layer == 2u && (ph & 3u) == 0u) {   /* the nearest few: a small soft cross */
@@ -642,7 +647,7 @@ static void os_planet_halo(const os_planet_t *pl)
 
 static void os_ring_half(const os_planet_t *pl, int front)   /* the big planet's ring: an ellipse round it */
 {
-    float R = pl->size * pl->at.s, rx = R * 2.1f, ry = rx * os.sin_e * 0.9f;
+    float R = pl->size * pl->at.s, rx = R * 2.1f, ry = rx * orsc.sin_e * 0.9f;
     uint32_t k;
     os_rgb_t c = os_mix(pl->hue, OS_PALE, 0.4f);
     for (k = 0; k < 24u; k++) {
@@ -685,8 +690,8 @@ static void os_trail(const os_planet_t *pl)
 static void os_orbit(const os_planet_t *pl, int front)   /* the near (front) or the far half */
 {
     uint32_t j;
-    os_rgb_t c = os_mix(os_mix(OS_SKYB, OS_WORLD[os.world].k[3], 0.5f), pl->hue, 0.35f);
-    float boost = 1.0f + os.flare * 1.5f + os.tension * os.tension * 0.6f;
+    os_rgb_t c = os_mix(os_mix(OS_SKYB, OS_WORLD[orsc.world].k[3], 0.5f), pl->hue, 0.35f);
+    float boost = 1.0f + orsc.flare * 1.5f + orsc.tension * orsc.tension * 0.6f;
     for (j = 0; j < OS_ORB_N; j++) {
         const os_pt_t *p = &pl->orb[j], *q = &pl->orb[j + 1];
         float z = (p->z + q->z) * 0.5f, depth;
@@ -728,26 +733,26 @@ static void os_beads(const os_planet_t *pl, int front)
 
 static void os_moon(void)
 {
-    float R = 2.6f * os.moon.s;
-    os_glow(os.moon.x, os.moon.y, R * 3.0f, OS_MOON, 60u);
-    os_sphere(os.moon.x, os.moon.y, R, OS_MOON, -(os.moon.x - (float)OS_OX), (os.moon.y - (float)OS_OY) * -1.0f,
-              os.moon.z, 0.0f, 0);
+    float R = 2.6f * orsc.moon.s;
+    os_glow(orsc.moon.x, orsc.moon.y, R * 3.0f, OS_MOON, 60u);
+    os_sphere(orsc.moon.x, orsc.moon.y, R, OS_MOON, -(orsc.moon.x - (float)OS_OX), (orsc.moon.y - (float)OS_OY) * -1.0f,
+              orsc.moon.z, 0.0f, 0);
 }
 
 static void os_comet(void)
 {
     uint32_t j;
-    float px = os.comet.x, py = os.comet.y;
-    float ax = os.comet.x - (float)OS_OX, ay = os.comet.y - (float)OS_OY, al = fm_sqrtf(ax * ax + ay * ay);
+    float px = orsc.comet.x, py = orsc.comet.y;
+    float ax = orsc.comet.x - (float)OS_OX, ay = orsc.comet.y - (float)OS_OY, al = fm_sqrtf(ax * ax + ay * ay);
     if (al > 1.0f) {                     /* the ion tail: straight away from the sun, faint blue */
         float ux = ax / al, uy = ay / al;
         os_line(px, py, px + ux * 46.0f, py + uy * 46.0f, (os_rgb_t){120, 170, 255}, 120, 0);
         os_line(px + 0.6f, py + 0.6f, px + ux * 30.0f, py + uy * 30.0f, (os_rgb_t){120, 170, 255}, 70, 0);
     }
-    for (j = 0; j < os.ntail; j++) {     /* the dust tail: through its path, widening, fading */
-        const os_pt_t *q = &os.tail[j];
-        float k = 1.0f - (float)j / (float)(os.ntail ? os.ntail : 1);
-        int32_t a0 = (int32_t)(210.0f * (k + 1.0f / (float)os.ntail)), a1 = (int32_t)(210.0f * k);
+    for (j = 0; j < orsc.ntail; j++) {     /* the dust tail: through its path, widening, fading */
+        const os_pt_t *q = &orsc.tail[j];
+        float k = 1.0f - (float)j / (float)(orsc.ntail ? orsc.ntail : 1);
+        int32_t a0 = (int32_t)(210.0f * (k + 1.0f / (float)orsc.ntail)), a1 = (int32_t)(210.0f * k);
         os_rgb_t c = os_mix(OS_PALE, OS_COMET, 1.0f - k);
         os_line(px, py, q->x, q->y, c, a0, a1);
         os_glow(q->x, q->y, 2.5f + 6.0f * (1.0f - k), os_mix(OS_COMET, (os_rgb_t){150, 140, 255}, 1.0f - k),
@@ -755,16 +760,16 @@ static void os_comet(void)
         px = q->x;
         py = q->y;
     }
-    os_glow(os.comet.x, os.comet.y, 9.0f, OS_COMET, 210u);
-    os_glow(os.comet.x, os.comet.y, 3.0f, OS_PALE, 400u);
+    os_glow(orsc.comet.x, orsc.comet.y, 9.0f, OS_COMET, 210u);
+    os_glow(orsc.comet.x, orsc.comet.y, 3.0f, OS_PALE, 400u);
 }
 
 static void os_body(const os_obj_t *o)
 {
     if (o->kind == OB_PLANET) {
-        os_planet_halo(&os.p[o->i]);
-        os_trail(&os.p[o->i]);
-        os_planet(&os.p[o->i]);
+        os_planet_halo(&orsc.p[o->i]);
+        os_trail(&orsc.p[o->i]);
+        os_planet(&orsc.p[o->i]);
     } else if (o->kind == OB_MOON) {
         os_moon();
     } else {
@@ -775,7 +780,7 @@ static void os_body(const os_obj_t *o)
 /* the beat's ring: out from the sun in the orbital plane, fading over the beat */
 static void os_beat_ring(int front, float boost)
 {
-    float ph = os.beat_phase, r = 13.0f + 62.0f * ph, a = (1.0f - ph) * (1.0f - ph) * (90.0f + 120.0f * os.glow);
+    float ph = orsc.beat_phase, r = 13.0f + 62.0f * ph, a = (1.0f - ph) * (1.0f - ph) * (90.0f + 120.0f * orsc.glow);
     uint32_t k;
     os_pt_t p0, p1;
     a *= boost;
@@ -810,8 +815,8 @@ static void os_disc(float cx, float cy, float R, os_rgb_t core, os_rgb_t edge)  
 
 static void os_sun(const os_world_t *w, uint32_t style)
 {
-    float g = os.glow, R = (7.5f + 1.6f * g) * w->size, cx = (float)OS_OX, cy = (float)OS_OY;
-    float beat = (1.0f - os.beat_phase) * (1.0f - os.beat_phase);
+    float g = orsc.glow, R = (7.5f + 1.6f * g) * w->size, cx = (float)OS_OX, cy = (float)OS_OY;
+    float beat = (1.0f - orsc.beat_phase) * (1.0f - orsc.beat_phase);
     uint32_t k, nray = style == SUN_ECLIPSE ? 40u : style == SUN_VOID ? 10u : 28u;
     os_glow(cx, cy, (40.0f + 22.0f * g) * w->size + (style == SUN_SOLSTICE ? 20.0f : 0.0f), w->halo,
             (style == SUN_VOID ? 60u : 110u) + (uint32_t)(100.0f * g));
@@ -819,7 +824,7 @@ static void os_sun(const os_world_t *w, uint32_t style)
         os_glow(cx, cy, R * 2.4f, os_mix(w->edge, w->core, 0.4f), 170u + (uint32_t)(80.0f * g));
     if (style == SUN_SOLSTICE)           /* SOLSTICE: wide, soft god-rays */
         for (k = 0; k < 10u; k++) {
-            float ang = (float)k / 10.0f + os.t * 0.004f, L = 70.0f + 30.0f * os_sinf(os.t * 0.07f + (float)k * 0.31f);
+            float ang = (float)k / 10.0f + orsc.t * 0.004f, L = 70.0f + 30.0f * os_sinf(orsc.t * 0.07f + (float)k * 0.31f);
             float ux = os_cosf(ang), uy = os_sinf(ang), px = -uy, py = ux;
             int32_t j;
             for (j = -3; j <= 3; j++)
@@ -828,18 +833,18 @@ static void os_sun(const os_world_t *w, uint32_t style)
         }
     for (k = 0; k < nray; k++) {         /* the corona: rays of breathing length, slowly turning */
         uint32_t h = os_hash(k * 131u + 7u);
-        float ang = (float)k / (float)nray + os.t * 0.006f + (float)(h & 255u) / 256.0f * 0.015f;
-        float wob = 0.5f + 0.5f * os_sinf(os.t * (0.11f + (float)((h >> 8) & 63u) * 0.004f) + (float)(h >> 16) / 65536.0f);
-        float L = R + 3.0f + (4.0f + 20.0f * os.corona + 8.0f * g) * wob * (0.45f + 0.55f * (float)((h >> 4) & 15u) / 15.0f);
+        float ang = (float)k / (float)nray + orsc.t * 0.006f + (float)(h & 255u) / 256.0f * 0.015f;
+        float wob = 0.5f + 0.5f * os_sinf(orsc.t * (0.11f + (float)((h >> 8) & 63u) * 0.004f) + (float)(h >> 16) / 65536.0f);
+        float L = R + 3.0f + (4.0f + 20.0f * orsc.corona + 8.0f * g) * wob * (0.45f + 0.55f * (float)((h >> 4) & 15u) / 15.0f);
         float ux = os_cosf(ang), uy = os_sinf(ang);
         int32_t a = (int32_t)((style == SUN_ECLIPSE ? 150.0f : 70.0f) + 90.0f * g);
         if (style == SUN_ECLIPSE)
-            L = R + 4.0f + (8.0f + 26.0f * os.corona) * wob * (0.4f + 0.6f * (float)((h >> 4) & 15u) / 15.0f);
+            L = R + 4.0f + (8.0f + 26.0f * orsc.corona) * wob * (0.4f + 0.6f * (float)((h >> 4) & 15u) / 15.0f);
         os_line(cx + ux * (R - 0.5f), cy + uy * (R - 0.5f), cx + ux * L, cy + uy * L,
                 style == SUN_ECLIPSE ? w->accent : os_mix(w->edge, w->core, 0.5f), a, 0);
     }
     if (style == SUN_ECLIPSE) {          /* ECLIPSE: a black disc, a thin white rim, red prominences, a diamond */
-        float dang = os.t * 0.01f;
+        float dang = orsc.t * 0.01f;
         os_glow(cx, cy, R * 1.6f, w->accent, 200u);
         os_disc(cx, cy, R, w->core, (os_rgb_t){24, 12, 22});
         for (k = 0; k < 64u; k++) {
@@ -857,7 +862,7 @@ static void os_sun(const os_world_t *w, uint32_t style)
     }
     os_disc(cx, cy, R, w->core, w->edge);
     if (style == SUN_PULSAR) {           /* PULSAR: two lighthouse beams sweeping round once a bar */
-        float ang = os.t * 0.4f;
+        float ang = orsc.t * 0.4f;
         for (k = 0; k < 2u; k++) {
             float a0 = ang + 0.5f * (float)k, ux = os_cosf(a0), uy = os_sinf(a0) * 0.55f, L = 150.0f;
             int32_t j;
@@ -876,7 +881,7 @@ static void os_sun(const os_world_t *w, uint32_t style)
                 os_line(cx + (float)i * 0.8f, cy + dir * R, cx + (float)i * 2.5f, cy + dir * 112.0f, w->accent,
                         i ? 70 : 220, 0);
             for (j = 0.0f; j < 4.0f; j += 1.0f) {
-                float u = os.t * 0.35f + j * 0.25f, d = (u - fm_floorf(u)) * 100.0f + R;
+                float u = orsc.t * 0.35f + j * 0.25f, d = (u - fm_floorf(u)) * 100.0f + R;
                 os_glow(cx, cy + dir * d, 3.0f + d * 0.03f, w->accent, (uint32_t)(220.0f * (1.0f - (d - R) / 100.0f)));
             }
         }
@@ -889,9 +894,9 @@ static void os_signature_sky(const os_world_t *w, uint32_t style)   /* behind th
     if (style == SUN_AURORA) {           /* AURORA: curtains of light hanging from the top, folding slowly */
         for (x = 0; x < 240; x++) {
             float fx = (float)x / 240.0f;
-            float base = 74.0f + 12.0f * os_sinf(fx * 1.3f + os.t * 0.03f) + 6.0f * os_sinf(fx * 3.7f - os.t * 0.05f);
-            float fold = 0.5f + 0.5f * os_sinf(fx * 5.0f + os.t * 0.08f + 0.6f * os_sinf(fx * 2.0f - os.t * 0.04f));
-            float ray = 0.5f + 0.5f * os_sinf(fx * 31.0f + os.t * 0.25f + 2.0f * os_sinf(fx * 4.0f));
+            float base = 74.0f + 12.0f * os_sinf(fx * 1.3f + orsc.t * 0.03f) + 6.0f * os_sinf(fx * 3.7f - orsc.t * 0.05f);
+            float fold = 0.5f + 0.5f * os_sinf(fx * 5.0f + orsc.t * 0.08f + 0.6f * os_sinf(fx * 2.0f - orsc.t * 0.04f));
+            float ray = 0.5f + 0.5f * os_sinf(fx * 31.0f + orsc.t * 0.25f + 2.0f * os_sinf(fx * 4.0f));
             float inten = fold * fold * (0.35f + 0.65f * ray * ray);
             int32_t yb = (int32_t)base, y0 = yb - 70, y1 = yb + 8;
             if (inten < 0.03f || y1 < os_by || y0 >= os_by + OS_BAND)
@@ -907,7 +912,7 @@ static void os_signature_sky(const os_world_t *w, uint32_t style)   /* behind th
     } else if (style == SUN_TIDES) {     /* TIDES: slow ripples out across the orbital plane */
         uint32_t k, j;
         for (j = 0; j < 3u; j++) {
-            float u = os.t * 0.06f + (float)j / 3.0f, r = (u - fm_floorf(u)) * 125.0f + 10.0f;
+            float u = orsc.t * 0.06f + (float)j / 3.0f, r = (u - fm_floorf(u)) * 125.0f + 10.0f;
             float a = 70.0f * os_sinf((r - 10.0f) / 125.0f * 0.5f);
             os_pt_t p0 = os_proj(r, 0.0f, 0.0f), p1;
             for (k = 1; k <= 56u; k++) {
@@ -922,19 +927,19 @@ static void os_signature_sky(const os_world_t *w, uint32_t style)   /* behind th
 
 static void os_conjunction(void)         /* the alignment: an axis through the planets, beams, a chain */
 {
-    float t = os.tension, a, pulse, sx = 0.0f, sy = 0.0f, l;
+    float t = orsc.tension, a, pulse, sx = 0.0f, sy = 0.0f, l;
     uint32_t k, last = 0xFFu;
     if (t < 0.05f)
         return;
-    pulse = 0.8f + 0.2f * os_sinf(os.t * (0.5f + 2.5f * t));
+    pulse = 0.8f + 0.2f * os_sinf(orsc.t * (0.5f + 2.5f * t));
     a = t * t * 210.0f * pulse;
     for (k = 0; k < ORR_MAX_PLANETS; k++) {   /* the planets' mean direction from the sun (on the screen) */
-        const os_planet_t *pl = &os.p[k];
+        const os_planet_t *pl = &orsc.p[k];
         float dx, dy, d;
         if (!pl->on)
             continue;
         dx = pl->at.x - (float)OS_OX;
-        dy = (pl->at.y - (float)OS_OY) / os.sin_e;   /* undo the tilt: angles as on the plane */
+        dy = (pl->at.y - (float)OS_OY) / orsc.sin_e;   /* undo the tilt: angles as on the plane */
         d = fm_sqrtf(dx * dx + dy * dy);
         if (d > 1.0f) {
             sx += dx / d;
@@ -943,7 +948,7 @@ static void os_conjunction(void)         /* the alignment: an axis through the p
     }
     l = fm_sqrtf(sx * sx + sy * sy);
     if (l > 0.5f) {                      /* the axis: from the sun out past the edge, a soft triple line */
-        float ux = sx / l, uy = sy / l * os.sin_e, ul = fm_sqrtf(ux * ux + uy * uy), px, py;
+        float ux = sx / l, uy = sy / l * orsc.sin_e, ul = fm_sqrtf(ux * ux + uy * uy), px, py;
         int32_t j;
         ux /= ul;
         uy /= ul;
@@ -957,12 +962,12 @@ static void os_conjunction(void)         /* the alignment: an axis through the p
                 (int32_t)(a * 0.5f), 0);
     }
     for (k = 0; k < ORR_MAX_PLANETS; k++) {
-        const os_planet_t *pl = &os.p[k];
+        const os_planet_t *pl = &orsc.p[k];
         if (!pl->on)
             continue;
         os_line((float)OS_OX, (float)OS_OY, pl->at.x, pl->at.y, OS_PALE, (int32_t)(a * 0.5f), (int32_t)(a * 0.3f));
         if (last != 0xFFu)
-            os_line(os.p[last].at.x, os.p[last].at.y, pl->at.x, pl->at.y, OS_GOLD, (int32_t)(a * t * 0.8f),
+            os_line(orsc.p[last].at.x, orsc.p[last].at.y, pl->at.x, pl->at.y, OS_GOLD, (int32_t)(a * t * 0.8f),
                     (int32_t)(a * t * 0.8f));
         if (t > 0.4f)                    /* each planet kindles */
             os_glow(pl->at.x, pl->at.y, 7.0f + 12.0f * t, OS_GOLD, (uint32_t)((t - 0.4f) * 280.0f * pulse));
@@ -972,7 +977,7 @@ static void os_conjunction(void)         /* the alignment: an axis through the p
 
 static void os_flare(const os_world_t *w)   /* the FLARE: bloom, lens streak, rays, a shock ring */
 {
-    float f = os.flare, cx = (float)OS_OX, cy = (float)OS_OY, f2 = f * f;
+    float f = orsc.flare, cx = (float)OS_OX, cy = (float)OS_OY, f2 = f * f;
     uint32_t k;
     os_rgb_t warm = os_mix(w->edge, OS_GOLD, 0.5f);
     if (f < 0.01f)
@@ -988,7 +993,7 @@ static void os_flare(const os_world_t *w)   /* the FLARE: bloom, lens streak, ra
     }
     for (k = 0; k < 16u; k++) {          /* rays, turning: long and short */
         uint32_t h = os_hash(k * 977u + 5u);
-        float ang = (float)k / 16.0f + os.t * 0.015f + (float)(h & 63u) / 64.0f * 0.02f;
+        float ang = (float)k / 16.0f + orsc.t * 0.015f + (float)(h & 63u) / 64.0f * 0.02f;
         float L = (k & 1u ? 50.0f : 100.0f) * (0.6f + 0.4f * (float)((h >> 8) & 15u) / 15.0f) + 120.0f * f;
         os_line(cx, cy, cx + os_cosf(ang) * L, cy + os_sinf(ang) * L, (k & 1u) ? warm : OS_PALE,
                 (int32_t)(200.0f * f), 0);
@@ -1014,13 +1019,13 @@ static void os_chord(uint32_t now)       /* the chord: its root large, its quali
 {
     char root[4] = {0}, acc[2] = {0};
     const char *q;
-    int32_t w, x, age = (int32_t)(now - os.chord_at);
+    int32_t w, x, age = (int32_t)(now - orsc.chord_at);
     uint16_t col, sh = RGB(2, 3, 12);
     float fl;
-    if (!os.chord[0])
+    if (!orsc.chord[0])
         return;
-    root[0] = os.chord[0];
-    q = os.chord + 1;
+    root[0] = orsc.chord[0];
+    q = orsc.chord + 1;
     if (*q == '#' || *q == 'b') {
         acc[0] = *q;
         q++;
@@ -1058,7 +1063,7 @@ static void os_footer(const orr_view_t *v)   /* the world (left), the section (r
     for (k = 0; k < 4u; k++) {
         float x = 108.0f + 8.0f * (float)k, y = 228.0f;
         int on = k == (v->beat & 3u);
-        float a = on ? 120.0f + 200.0f * (1.0f - os.beat_phase) : 40.0f;
+        float a = on ? 120.0f + 200.0f * (1.0f - orsc.beat_phase) : 40.0f;
         os_glow(x, y, on ? 5.0f : 2.5f, on ? OS_GOLD : OS_SKYB, (uint32_t)a);
     }
 }
@@ -1068,11 +1073,7 @@ static void os_knob_row(const orr_screen_in_t *in)
 {
     uint32_t i;
     int32_t y = 168;
-    os_darken(y + 8, 240, 70u);         /* the glass: the scene dimmed, its top edge soft */
-    for (i = 0; i < 8u; i++)
-        os_darken(y + (int32_t)i, y + (int32_t)i + 1, 230u - i * 20u);
-    os_line(10.0f, (float)y + 6.0f, 230.0f, (float)y + 6.0f, OS_SKYB, 40, 40);
-    os_blend(in->knob_page ? 222 : 228, y + 9, C_LINE, 256u);
+    os_glass(y - 4, 80u);               /* the glass: the scene dimmed, its top edge soft */
     cv_rect(in->knob_page ? 228 : 222, y + 9, 4, 2, C_GRAY);   /* which of the two pages */
     cv_rect(in->knob_page ? 222 : 228, y + 9, 4, 2, C_LINE);
     for (i = 0; i < 4u; i++) {
@@ -1114,7 +1115,7 @@ static void os_reticle(float x, float y, float r, float a)   /* corner brackets 
 
 static void os_part_card(const orr_screen_in_t *in)   /* ARP chose a part: its bodies marked, its name, the five */
 {
-    float a = os_card_alpha(in->part_ms, 120u, 1300u, 500u), pulse = 0.8f + 0.2f * os_sinf(os.t * 1.5f);
+    float a = os_card_alpha(in->part_ms, 120u, 1300u, 500u), pulse = 0.8f + 0.2f * os_sinf(orsc.t * 1.5f);
     uint32_t k, part = in->part % ORR_NPART;
     int32_t x, tw;
     if (a <= 0.0f)
@@ -1123,17 +1124,17 @@ static void os_part_card(const orr_screen_in_t *in)   /* ARP chose a part: its b
         os_reticle((float)OS_OX, (float)OS_OY, 20.0f, a * pulse);
     else if (part == ORR_PART_PLANETS) {
         for (k = 0; k < ORR_MAX_PLANETS; k++)
-            if (os.p[k].on)
-                os_reticle(os.p[k].at.x, os.p[k].at.y, os.p[k].size * os.p[k].at.s + 5.0f, a * pulse);
-    } else if (part == ORR_PART_MOON && os.moon_on)
-        os_reticle(os.moon.x, os.moon.y, 7.0f, a * pulse);
-    else if (part == ORR_PART_COMET && os.comet_on)
-        os_reticle(os.comet.x, os.comet.y, 10.0f, a * pulse);
+            if (orsc.p[k].on)
+                os_reticle(orsc.p[k].at.x, orsc.p[k].at.y, orsc.p[k].size * orsc.p[k].at.s + 5.0f, a * pulse);
+    } else if (part == ORR_PART_MOON && orsc.moon_on)
+        os_reticle(orsc.moon.x, orsc.moon.y, 7.0f, a * pulse);
+    else if (part == ORR_PART_COMET && orsc.comet_on)
+        os_reticle(orsc.comet.x, orsc.comet.y, 10.0f, a * pulse);
     else if (part == ORR_PART_DRUMS) {
         os_beat_ring(0, 1.0f + 2.5f * a);
         os_beat_ring(1, 1.0f + 2.5f * a);
     }
-    os_darken(196, 240, (uint32_t)(256.0f - 170.0f * a));
+    os_glass(186, (uint32_t)(256.0f - 176.0f * a));
     tw = text_w(&FONT_M, OS_PART[part]);
     cv_text(120 - tw / 2 + 1, 197, &FONT_M, OS_PART[part], RGB(2, 3, 12));
     cv_text(120 - tw / 2, 196, &FONT_M, OS_PART[part], mix565(RGB(8, 12, 30), C_NOW, (uint32_t)(a * 256.0f)));
@@ -1205,7 +1206,7 @@ static void os_align_card(const orr_screen_in_t *in)   /* REC: lines rush in to 
 static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
 {
     uint32_t k;
-    const os_world_t *w = &OS_WORLD[os.world];
+    const os_world_t *w = &OS_WORLD[orsc.world];
     lcd_sync();                          /* the last band's transfer may still read the canvas */
     cv_w = 240;
     cv_h = OS_BAND;
@@ -1214,25 +1215,25 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
     cv_y1 = OS_BAND;
     os_sky();
     os_stars();
-    os_signature_sky(w, os.world);
+    os_signature_sky(w, orsc.world);
     for (k = 0; k < ORR_MAX_PLANETS; k++)   /* far halves of the orbits, the far beads */
-        if (os.p[k].on) {
-            os_orbit(&os.p[k], 0);
-            os_beads(&os.p[k], 0);
+        if (orsc.p[k].on) {
+            os_orbit(&orsc.p[k], 0);
+            os_beads(&orsc.p[k], 0);
         }
     os_beat_ring(0, 1.0f);
-    for (k = 0; k < os.nobj && os.obj[k].z > 0.0f; k++)
-        os_body(&os.obj[k]);
-    os_sun(w, os.world);
+    for (k = 0; k < orsc.nobj && orsc.obj[k].z > 0.0f; k++)
+        os_body(&orsc.obj[k]);
+    os_sun(w, orsc.world);
     for (k = 0; k < ORR_MAX_PLANETS; k++)
-        if (os.p[k].on) {
-            os_orbit(&os.p[k], 1);
-            os_beads(&os.p[k], 1);
+        if (orsc.p[k].on) {
+            os_orbit(&orsc.p[k], 1);
+            os_beads(&orsc.p[k], 1);
         }
     os_beat_ring(1, 1.0f);
-    for (k = 0; k < os.nobj; k++)
-        if (os.obj[k].z <= 0.0f)
-            os_body(&os.obj[k]);
+    for (k = 0; k < orsc.nobj; k++)
+        if (orsc.obj[k].z <= 0.0f)
+            os_body(&orsc.obj[k]);
     os_conjunction();
     os_flare(w);
     os_world_card(in, v);
@@ -1255,31 +1256,31 @@ static void orr_screen_draw(const orr_view_t *v, const orr_screen_in_t *in)
     uint32_t k, w = v->world & 7u;
     float step;
     os_build(v, in->now);
-    os.world = (uint8_t)w;
-    step = os.frame ? 0.06f : 1.0f;      /* the sky: straight to the first world's, then crossfading (~1 s) */
+    orsc.world = (uint8_t)w;
+    step = orsc.frame ? 0.06f : 1.0f;      /* the sky: straight to the first world's, then crossfading (~1 s) */
     for (k = 0; k < 4u; k++) {
-        os.sky[k][0] += ((float)OS_WORLD[w].k[k].r - os.sky[k][0]) * step;
-        os.sky[k][1] += ((float)OS_WORLD[w].k[k].g - os.sky[k][1]) * step;
-        os.sky[k][2] += ((float)OS_WORLD[w].k[k].b - os.sky[k][2]) * step;
+        orsc.sky[k][0] += ((float)OS_WORLD[w].k[k].r - orsc.sky[k][0]) * step;
+        orsc.sky[k][1] += ((float)OS_WORLD[w].k[k].g - orsc.sky[k][1]) * step;
+        orsc.sky[k][2] += ((float)OS_WORLD[w].k[k].b - orsc.sky[k][2]) * step;
     }
     {                                    /* a new chord name: its time, for the flash */
         uint32_t i;
         int same = 1;
-        for (i = 0; i < sizeof os.chord - 1u; i++) {
-            if (os.chord[i] != v->chord[i])
+        for (i = 0; i < sizeof orsc.chord - 1u; i++) {
+            if (orsc.chord[i] != v->chord[i])
                 same = 0;
             if (!v->chord[i])
                 break;
         }
         if (!same) {
-            for (i = 0; i < sizeof os.chord - 1u && v->chord[i]; i++)
-                os.chord[i] = v->chord[i];
-            os.chord[i] = 0;
-            os.chord_at = in->now;
+            for (i = 0; i < sizeof orsc.chord - 1u && v->chord[i]; i++)
+                orsc.chord[i] = v->chord[i];
+            orsc.chord[i] = 0;
+            orsc.chord_at = in->now;
         }
     }
     os_sky_ramp();
     for (os_by = 0; os_by < 240; os_by += OS_BAND)
         os_band(v, in);
-    os.frame++;
+    orsc.frame++;
 }

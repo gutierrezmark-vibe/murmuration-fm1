@@ -7,3 +7,4 @@ firmware/docs/img/v3-preview-*, this log.
 - 2026-11-16 12:23 host shim (copies of gfx.c canvas/text + app.c knob arcs), Barlow font header (same set the app build makes), stand-in orrery.h until the composer's lands.
 - 2026-11-16 12:29 first orrery_screen.c + preview harness (screen_preview.c/.sh, PNG writer, screen_sheet.py contact sheets). Builds clean with -Werror; frames render. Next: stronger per-world identity, nebula, flare tone, planet lighting.
 - 2026-11-16 12:31 iteration 2: per-world sun signatures (NEBULA violet glow, PULSAR sweeping beams, AURORA curtains, ECLIPSE black disc + diamond ring, TIDES ripples, SOLSTICE big gold sun + god-rays, QUASAR jets, VOID cold small sun), 64x64 nebula with filaments, warm flare (no grey wash), alignment axis, lit planets with rims, comet fan tail.
+- 2026-11-16 12:32 soft glass under the knob row and part card; state struct renamed orsc (no clash risk).
