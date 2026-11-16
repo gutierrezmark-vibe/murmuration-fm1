@@ -1,4 +1,4 @@
-# Murmuration dev build: builds firmware/ -> murmur.fwsc on every push, as a downloadable artifact.
+# Murmuration dev build: builds firmware/ (v2: forked from Mighty Arp) -> murmur.fwsc on every push, as a downloadable artifact.
 # Same steps as the shared builder zvenson/fm1-build (v1): Python + Pillow, JieLi's Linux toolchain from
 # pkgman.jieliapp.com, the AC79 SDK at a fixed tag from gitee.com, then the firmware's own ./build.sh.
 # It skips the builder's signed attestation, which GitHub only offers to public repos on a personal account.
@@ -63,15 +63,18 @@ jobs:
           test "$(git -C ~/fw-AC79_AIoT_SDK rev-parse HEAD)" = d179b4484759423312073f5fbb232501aa491047
           echo "AC79_SDK=$HOME/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
 
-      - name: Build murmur.fwsc
+      - name: Build the .fwsc (Mighty Arp's ./build.sh -> app/build/<name>.fwsc)
         run: |
           set -euo pipefail
+          pkg="$(sed -n 's/^name *= *"\([^"]*\)".*/\1/p' app/fm1.toml | tr 'A-Z' 'a-z')"   # fm1.toml's name, lower case
+          echo "package: $pkg"
           ./build.sh
           mkdir -p ../out
-          cp app/build/murmur.fwsc app/build/murmur.bin app/build/firmware.json ../out/
+          cp "app/build/$pkg.fwsc" "app/build/$pkg.bin" ../out/
+          [ -f app/build/firmware.json ] && cp app/build/firmware.json ../out/ || true
           ( cd ../out && sha256sum * | tee SHA256SUMS )
 
-      - name: Tests (AMB-1's suite adapted, the flock, C vs JS)
+      - name: Tests (Mighty Arp's host simulator scripts, plus Murmur's)
         id: tests
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}   # a branch still posts its build and screens
         run: sh tests/run_tests.sh
@@ -79,8 +82,8 @@ jobs:
       - name: The simulator's screenshots and test logs (screens.zip)
         if: always()
         run: |
-          if [ -d app/build/scenarios ]; then
-            ( cd app/build && zip -qr ../../../out/screens.zip scenarios tests -i '*.png' '*.log' )
+          if [ -d app/build ]; then
+            ( cd app/build && zip -qr ../../../out/screens.zip host tests -i '*.png' '*.log' '*.ppm' ) || true
           fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

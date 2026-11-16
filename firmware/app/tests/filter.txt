@@ -1,0 +1,124 @@
+# The filter: a held saw open, then closed; LFO 2 page; the filter off costs nothing (tests/run_tests.sh)
+wait 600
+tap PLAY
+wait 30
+tap PLAY
+wait 30
+spin PRESET 36
+wait 30
+expect preset 24
+tap ENV
+tap ENV
+wait 30
+expect page 17
+spin K1 100
+spin K3 -100
+wait 30
+expect cutoff 100
+key 14 down 100
+wait 1500
+peakreset
+wait 500
+expect peak_db_min -30
+key 14 up
+wait 3000
+spin K1 -100
+spin K2 -100
+wait 30
+expect cutoff 0
+key 14 down 100
+wait 1500
+peakreset
+wait 500
+expect peak_db_max <-40
+shot filter.png
+key 14 up
+wait 30
+tap LFO
+tap LFO
+wait 30
+expect page 18
+spin K1 50
+spin K2 30
+wait 30
+expect pwm 50
+expect lfo_cut 30
+shot lfo2.png
+expect dsp_resets 0
+# ENV a third time: the filter's own envelope; with SUSTAIN up, a held note stays bright (open-ish)
+tap ENV
+wait 30
+tap ENV
+wait 30
+expect page 17
+spin K1 -100
+spin K2 -100
+spin K3 100
+wait 30
+tap ENV
+wait 30
+expect page 19
+expect fatt 70
+spin K3 100
+wait 30
+expect fsus 100
+shot fenv.png
+key 14 down 100
+wait 1500
+peakreset
+wait 500
+expect peak_db_min -30
+key 14 up
+wait 30
+spin K3 -100
+wait 30
+expect fsus 0
+key 14 down 100
+wait 2500
+peakreset
+wait 500
+expect peak_db_max <-40
+key 14 up
+# CUTOFF sweeps a held note (SAW PAD, open to closed while it sounds)
+tap ENV
+wait 30
+tap ENV
+wait 30
+expect page 17
+spin K1 100
+spin K3 -100
+spin K4 0
+wait 30
+expect cutoff 100
+expect fenv 0
+key 14 down 100
+wait 1500
+peakreset
+wait 400
+expect peak_db_min -30
+spin K1 -100
+wait 1500
+peakreset
+wait 400
+expect peak_db_max <-40
+key 14 up
+# the filter turned off and on under a held note: no reset to dry and back with a jump (DSP resets none), and
+# its envelope ran on while off
+tap ENV
+tap ENV
+tap ENV
+wait 30
+expect page 17
+spin K1 -100
+spin K3 50
+wait 30
+key 14 down 100
+wait 800
+spin K1 100
+spin K3 -100
+wait 400
+spin K3 50
+spin K1 -60
+wait 400
+expect dsp_resets 0
+key 14 up

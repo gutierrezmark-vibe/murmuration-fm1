@@ -1,17 +1,20 @@
 {
   "schema": 1,
-  "id": "murmur",
-  "name": "Murmuration",
-  "author": "Mark Gutierrez",
+  "id": "mightyarp",
+  "name": "Mighty Arp",
+  "author": "Moby Pixel",
   "license": "MPL-2.0",
-  "tagline": "A flock of notes that remembers its song",
-  "description": "Murmuration turns the M-VAVE FM-1 into a generative flock of notes. Birds of sound wander a night sky; turn Settle and they come home, one per beat, until they lock into a melody drawn as a constellation. Hatchling notes grow from it and fly off, gusts scatter the flock, and when it settles again the new tune remembers the old one.",
-  "tags": ["generative", "ambient", "fm"],
-  "source": "https://github.com/gutierrezmark-vibe/murmuration-fm1",
+  "tagline": "An FM synth with a chance arpeggiator and a step sequencer, for generative playing",
+  "description": "Mighty Arp, from the creator of Mighty Synth Sampler, is a 4-op FM/subtractive synth built around a chance arpeggiator. Just hold a chord and let chance play the melody. 50 sounds plus a RANDOM mode that invents new ones, a 32-step sequencer, chords, effects and more.",
+  "tags": ["synth", "fm", "generative", "sequencer", "chords"],
+  "install": "https://nickculbertson.github.io/FM1-Mighty-Arp/install/",
+  "site": "https://nickculbertson.github.io/FM1-Mighty-Arp/",
+  "source": "https://github.com/NickCulbertson/FM1-Mighty-Arp",
+  "screenshot": "app/docs/img/home.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
-    "features": ["usb-audio-in", "screen-reader"]
+    "features": ["usb-audio-in", "usb-audio-out", "second-core", "velocity", "pressure", "screen-reader"]
   },
-  "credits": "Forked from AMB-1 by Charles Vestal. Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+  "credits": "Built on fm1-base by Charles Vestal and felucca-bsp"
 }
