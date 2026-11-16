@@ -2381,7 +2381,7 @@ static struct {
     uint8_t seq_cur;                     /* SEQ: the step the cursor is on (the keys write there), 0..LENGTH-1 */
     uint8_t redraw;
     uint32_t save_down;                  /* BOUNCE pages: when SAVE went down (0: up); held, the key balls go */
-    uint8_t save_fired;
+    uint8_t save_held, save_fired;
     uint32_t shake_at;                   /* REC's SHAKE: when (the screen flashes) */
 } ui;
 
@@ -3233,13 +3233,14 @@ static void input(void)
         }
         if (k == B_SAVE && IS_BOUNCE_PAGE(ui.page)) {   /* on the bounce screen: SAVE as it is let go; held, the key
                                                          * balls go */
-            ui.save_down = now | 1u;
+            ui.save_down = now;
+            ui.save_held = 1;
             ui.save_fired = 0;
             continue;
         }
         if (k == B_REC && set.arp_on == PL_BOUNCE && ui.page != PG_SEQ) {   /* BOUNCE: REC = SHAKE */
             ev_push(KEV_SHAKE, 0, 0);
-            ui.shake_at = now | 1u;
+            ui.shake_at = now;
             app_say("SHAKE", "");
             continue;
         }
@@ -3332,7 +3333,7 @@ static void input(void)
             }
         }
     }
-    if (ui.save_down) {                      /* BOUNCE pages: SAVE held 0.8 s, the key balls go; let go sooner, a save */
+    if (ui.save_held) {                      /* BOUNCE pages: SAVE held 0.8 s, the key balls go; let go sooner, a save */
         if (btn & 1u << B_SAVE) {
             if (!ui.save_fired && now - ui.save_down >= 800u) {
                 ui.save_fired = 1;
@@ -3347,7 +3348,7 @@ static void input(void)
                 } else
                     app_say("SAVE", "FAILED");
             }
-            ui.save_down = 0;
+            ui.save_held = 0;
         }
     }
     for (k = 0; k < NE; k++) {
