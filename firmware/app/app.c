@@ -552,7 +552,8 @@ static float rev_secs(int32_t v) { return 0.5f * fm_exp2f((float)v * 0.0490689f)
 
 /* ---------------------------------------------------------- notes and arp --- */
 /* the keys' events, main loop -> render (one writer, one reader) */
-enum { KEV_ON, KEV_OFF, KEV_ALLOFF, KEV_TAP, KEV_SHAKE, KEV_CLEARKEYS };   /* SHAKE, CLEARKEYS: BOUNCE's REC and
+enum { KEV_ON, KEV_OFF, KEV_ALLOFF, KEV_TAP, KEV_SHAKE, KEV_CLEARKEYS, KEV_ALIGN, KEV_WORLD };   /* ALIGN, WORLD:
+                                                                            * ORRERY's REC and ALGO (Murmuration 3) */   /* SHAKE, CLEARKEYS: BOUNCE's REC and
                                                                             * held SAVE */   /* TAP: a step written on SEQ, heard once */
 #define EVQ_N 64u
 static volatile uint32_t evq[EVQ_N];
@@ -711,6 +712,13 @@ static void sound_name(uint32_t n, char *t)   /* sound n's name: a factory sound
 static void sound_title(uint32_t n, char *t)
 {
     uint32_t i;
+    if (n == set.preset && set.sel_world) {   /* Murmuration 3: the selected part on its world's sound: its name */
+        const char *b = ws_world(set.part_world)->part_name[set.part % NPART];
+        for (i = 0; b && b[i] && i < 15u; i++)
+            t[i] = b[i];
+        t[i] = 0;
+        return;
+    }
     sound_name(n, t);
     if (n >= NPRESET && n - NPRESET < NUSER && users.u[n - NPRESET].used && users.u[n - NPRESET].name)
         for (i = 0; (t[i] = t[i + 4u]) != 0; i++)
@@ -2805,6 +2813,7 @@ static struct {
     uint32_t save_down;                  /* BOUNCE pages: when SAVE went down (0: up); held, the key balls go */
     uint8_t save_held, save_fired;
     uint32_t shake_at;                   /* REC's SHAKE: when (the screen flashes) */
+    uint32_t part_at, world_at, align_at;   /* ORRERY: ARP chose a part, ALGO turned the world, REC aligned: when */
 } ui;
 
 /* the kind SOUNDS shows: the sound's, or USER while KIND looks at it with none saved */
@@ -3150,6 +3159,9 @@ static void param_text(uint32_t p, char *t)  /* a parameter's value as the scree
     }
     case U_QUANT:
         text_cat(t, QUANT_NAME[v & 3]);
+        break;
+    case U_WORLD:                        /* Murmuration 3: the world's name */
+        text_cat(t, ws_world((uint32_t)v)->name);
         break;
     case U_CH:
         if (v)
@@ -3633,6 +3645,35 @@ static void input(void)
             page_go(ui.page == PG_DELAY ? PG_REVERB : ui.page == PG_REVERB ? PG_CHORUS : PG_DELAY);
             continue;
         }
+        if (k == B_HOME && set.arp_on == PL_ORRERY) {   /* ORRERY: HOME, again HOME 2, and round */
+            page_go(ui.page == PG_ORR ? PG_ORR2 : PG_ORR);
+            continue;
+        }
+        if (k == B_ARP && set.arp_on == PL_ORRERY) {   /* ORRERY: ARP picks the part the synth pages edit (from HOME: the
+                                                        * one shown, then the next each press) */
+            uint32_t f = plat_lock();
+            part_select((set.part + 1u) % NPART);
+            plat_unlock(f);
+            ui.part_at = now;
+            set_dirty = 1;
+            ui.redraw = 1;
+            app_say("PART", PART_NAME[set.part]);
+            continue;
+        }
+        if (k == B_REC && set.arp_on == PL_ORRERY && ui.page != PG_SEQ) {   /* ORRERY: REC = ALIGN */
+            ev_push(KEV_ALIGN, 0, 0);
+            ui.align_at = now;
+            app_say("ALIGN", "");
+            continue;
+        }
+        if (k == B_SAVE && IS_ORR_PAGE(ui.page)) {   /* (ORRERY's HOME: a plain save; SAVE elsewhere as before) */
+            if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
+                set_dirty = 0;
+                app_say("SAVED", "");
+            } else
+                app_say("SAVE", "FAILED");
+            continue;
+        }
         if (k == B_HOME) {                   /* HOME: the arp, again SOUNDS, and back. BOUNCE: the bounce screen, again
                                               * its second knobs, again SOUNDS, and round */
             if (set.arp_on == PL_BOUNCE)
@@ -3779,7 +3820,23 @@ static void input(void)
     for (k = 0; k < NE; k++) {
         if ((e = plat_enc((int)k)) == 0)
             continue;
-        if (k == EN_PRESET) {                /* every sound, factory then user */
+        if (k == EN_PRESET && set.arp_on == PL_ORRERY && set.part == NPART - 1u) {   /* ORRERY's DRUMS: the world's kit
+                                                                                     * (no sounds to choose) */
+            app_say("DRUMS", "THE WORLD'S KIT");
+        } else if (k == EN_ALGO && set.arp_on == PL_ORRERY) {   /* ORRERY: ALGORITHM = WORLD */
+            int32_t w = clamp(set.p[P_WORLD] + e, 0, 7);
+            if (w != set.p[P_WORLD]) {
+                uint32_t f = plat_lock();
+                world_load((uint32_t)w);
+                plat_unlock(f);
+                ev_push(KEV_WORLD, (uint32_t)w, 0);
+                set_dirty = 1;
+                ui.world_at = now;
+                ui.redraw = 1;
+                app_say("WORLD", ws_world((uint32_t)w)->name);
+            }
+            ui.chance_at = now;
+        } else if (k == EN_PRESET) {         /* every sound, factory then user */
             sound_go(sound_step(set.preset, e, NCAT));
         } else if (k == EN_SELECT) {         /* the two left encoders: tempo and chance, on every page */
             param_turn(P_TEMPO, e);
@@ -4534,7 +4591,7 @@ void app_ui_init(void)
     stars_init();
     touch_on(1);                             /* velocity: the keys' readings on */
     lcd_fill(0, 0, 240, 240, C_BG);
-    ui.page = set.arp_on == PL_BOUNCE ? PG_BOUNCE : PG_HOME;
+    ui.page = set.arp_on == PL_ORRERY ? PG_ORR : set.arp_on == PL_BOUNCE ? PG_BOUNCE : PG_HOME;
     ui.redraw = 1;
 }
 
