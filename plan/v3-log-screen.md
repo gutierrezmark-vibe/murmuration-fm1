@@ -1,0 +1,6 @@
+# v3 ORRERY: screen agent log
+
+Branch `v3-screen` (from origin/v3-orrery). Owns: firmware/app/orrery_screen*.c/.h, firmware/tests/host/screen_*,
+firmware/docs/img/v3-preview-*, this log.
+
+- 2026-11-16 11:22 started: worktree made, read spec + app.c drawing (canvas max 240x144 px: full screen = 2 bands of 120 rows; FONT_L/M are capitals+digits only, so chord quality like 'm9' goes in FONT_B).
