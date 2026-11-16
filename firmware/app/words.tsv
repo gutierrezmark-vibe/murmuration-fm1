@@ -4,3 +4,13 @@
 # (a guess until this firmware has a site)
 MURMUR	murmur
 80S BRASS	eighties brass
+CW	clockwise
+CCW	anticlockwise
+BOUNCE 2	bounce two
+1/32	one thirty-second
+1/16	one sixteenth
+1/8	one eighth
+DOR	dorian
+MIX	mixolydian
+HMIN	harmonic minor
+BPM	B P M

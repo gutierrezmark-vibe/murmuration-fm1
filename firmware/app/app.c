@@ -15,6 +15,7 @@
  * scope. */
 #include "fastmath.h"
 #include "dsp/engine.h"
+#include "bounce.h"                     /* Murmuration 2: the bounce engine (bounce/, an o2 unit) */
 
 #define SR ENG_SR
 #define NHELD 16
@@ -38,6 +39,9 @@ enum { P_TONE, P_STRIKE, P_DETUNE, P_VELO,            /* SOUND */
                                                        * FILTER's KEY TRACK */
        P_CHORD, P_STRUM, P_KEY, P_SCALE,              /* CHORDS (ARP again) */
        P_SEQLEN,                                      /* SEQ's fourth: the sequence's LENGTH (it goes with the steps) */
+       P_GRAV, P_SPIN, P_BNC, P_BALLS,                /* Murmuration 2's BOUNCE (HOME in BOUNCE mode) */
+       P_SIZE, P_WIND, P_LEN, P_QUANT,                /* BOUNCE 2 (HOME again) */
+       P_SIDES,                                       /* ALGO in BOUNCE mode */
        NP,
        PX_SPACE = NP,                                 /* HOME's macro: the reverb's mix and length together */
        PX_OPR, PX_OPL, PX_OPW, PX_OPD,                /* OP 1-4: the operator's ratio, level, wave, decay */
@@ -54,7 +58,7 @@ static const char *const WAVE_SHORT[] = {"SINE", "", "", "", "", "", "", "", "SA
 typedef char every_wave_short[sizeof WAVE_SHORT / sizeof WAVE_SHORT[0] == NWAVE ? 1 : -1];
 enum { U_PCT, U_TIME, U_DIV, U_OCT, U_MODE, U_DDIV, U_BPM, U_HZ, U_CHZ, U_SHAPE, U_NUM1, U_RATIO, U_NUM, U_WAVE,
        U_SECS, U_VOICES, U_GLIDE, U_CUT, U_CHORD, U_STRUM, U_KEY, U_SCALE,
-       U_SYNC, U_ONOFF, U_CH, U_CURVE, U_STEPS };
+       U_SYNC, U_ONOFF, U_CH, U_CURVE, U_STEPS, U_SPIN, U_SIZE, U_LEN, U_QUANT };
 /* CHORDS: what the arp makes of a note (a diatonic chord on it, or its chord's tones as the notes to play from), in
  * a key and a scale */
 enum { CH_OFF, CH_TRIAD, CH_7TH, CH_LUSH, CH_OPEN, CH_TRIAD_T, CH_7TH_T, CH_OMNI_T, NCHORD };
@@ -98,11 +102,21 @@ static const param_t PAR[NP] = {
     {"CHORD", "chord", 0, NCHORD - 1, 0, U_CHORD}, {"STRUM", "strum", 0, 100, 0, U_STRUM},
     {"KEY", "key", 0, 11, 0, U_KEY},             {"SCALE", "scale", 0, NSCALE - 1, 0, U_SCALE},
     {"LENGTH", "seq_len", 1, 32, 16, U_STEPS},
+    /* BOUNCE (bounce.h maps them: the knob's 0..1, SPIN -1..1) */
+    {"GRAVITY", "gravity", 0, 100, 35, U_PCT},   {"SPIN", "spin", -100, 100, 42, U_SPIN},
+    {"BOUNCE", "bounce", 0, 100, 71, U_PCT},     {"BALLS", "balls", 0, 8, 3, U_NUM},
+    {"SIZE", "size", 0, 100, 70, U_SIZE},        {"WIND", "wind", 0, 100, 25, U_PCT},
+    {"LENGTH", "length", 0, 100, 48, U_LEN},     {"QUANTIZE", "quantize", 0, 3, 0, U_QUANT},
+    {"SIDES", "sides", 3, 8, 5, U_NUM},
 };
+static const char *const QUANT_NAME[4] = {"OFF", "1/32", "1/16", "1/8"};
+static const uint8_t QUANT_STEPS[4] = {0, 8, 4, 2};   /* grid points a beat (bn_params.quantize) */
+static float len_ms(int32_t v) { return 20.0f * fm_exp2f((float)v * 0.0664386f); }   /* 20 ms .. 2 s (100 ^ (v / 100)) */
 
 /* the pages: each button's four knobs */
 enum { PG_HOME, PG_SOUND, PG_ENV, PG_LFO, PG_EDIT, PG_ARP, PG_SEQ, PG_DELAY, PG_REVERB, PG_GLOBAL, PG_CHORUS,
-       PG_OP1, PG_OP2, PG_OP3, PG_OP4, PG_VOICE, PG_SOUNDS, PG_FILTER, PG_LFO2, PG_FENV, PG_CHORDS, PG_RESETS, PG_GROOVE, NPAGE };   /* EDIT again: OP 1..4; FX: DELAY, REVERB, CHORUS; SEL
+       PG_OP1, PG_OP2, PG_OP3, PG_OP4, PG_VOICE, PG_SOUNDS, PG_FILTER, PG_LFO2, PG_FENV, PG_CHORDS, PG_RESETS, PG_GROOVE,
+       PG_BOUNCE, PG_BOUNCE2, NPAGE };   /* (Murmuration 2: HOME in BOUNCE mode, and HOME again) */   /* EDIT again: OP 1..4; FX: DELAY, REVERB, CHORUS; SEL
                                                              * again: VOICE */
 typedef struct {
     const char *name;
@@ -132,7 +146,10 @@ static const page_t PAGE[NPAGE] = {
     {"CHORDS", B_ARP, {P_CHORD, P_STRUM, P_KEY, P_SCALE}},
     {"RESETS", B_GLO, {PX_RESET, PX_FACTORY, PX_NONE, PX_NONE}},   /* GLO again */
     {"GROOVE", B_SEQ, {P_HUMAN, P_OJUMP, P_VRAND, P_SWING}},       /* SEQ again */
+    {"BOUNCE", B_HOME, {P_GRAV, P_SPIN, P_BNC, P_BALLS}},          /* HOME in BOUNCE mode: the bounce screen */
+    {"BOUNCE 2", B_HOME, {P_SIZE, P_WIND, P_LEN, P_QUANT}},        /* HOME again */
 };
+#define IS_BOUNCE_PAGE(pg) ((pg) == PG_BOUNCE || (pg) == PG_BOUNCE2)
 static const char *const CHORD_NAME[NCHORD] = {"OFF", "TRIAD", "7TH", "LUSH", "OPEN", "TRIAD TONES", "7TH TONES",
                                                "OMNI TONES"};
 /* Nick's voicings, from his Macro MIDI Pad (MacroPicoMIDI): for each degree of the scale, the notes from the key's
@@ -178,9 +195,11 @@ static const char *const RATIO_NAME[8] = {"X1/2", "X1", "X2", "X3", "X4", "X5", 
 static const float RATIO_MUL[8] = {0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f};
 static const char *const CURVE_NAME[4] = {"SOFT", "LINEAR", "HARD", "FIXED"};
 enum { H_OFF, H_HOLD, H_LATCH };
-enum { PL_KEYS, PL_ARP, PL_SEQ };        /* PLAY: the keys alone, the arp, the sequencer (the arp's engine, its steps;
+enum { PL_KEYS, PL_ARP, PL_SEQ, PL_BOUNCE };   /* (Murmuration 2: BOUNCE, the bounce engine, first) */        /* PLAY: the keys alone, the arp, the sequencer (the arp's engine, its steps;
                                           * it runs on its own, a held note transposing it) */
-static const char *const PLAY_NAME[3] = {"KEYS", "ARP", "SEQ"};
+static const char *const PLAY_NAME[4] = {"KEYS", "ARP", "SEQ", "BOUNCE"};
+static uint8_t ma_tests;                 /* the host's Mighty Arp tests (MURMUR_MA_TESTS): Mighty Arp's defaults, ARP
+                                          * first, PLAY without BOUNCE, so its scripts run as written */
 static const char *const HOLD_NAME[3] = {"NO HOLD", "HOLD", "LATCH"};
 
 /* ----------------------------------------------------------------- sounds --- */
@@ -459,7 +478,7 @@ static const uint8_t SOUND_P[] = {P_TONE, P_STRIKE, P_DETUNE, P_VELO, P_ATTACK, 
 #define NUSER 16u
 #define USER_MAGIC 0x3255554Du           /* "MUU2": every knob (user_t); another magic, or size: an empty bank (Murmuration
                                           * 2's own: Mighty Arp's "MAUC" bank is never read) */
-typedef char np_is_maucs[NP == 57u ? 1 : -1];   /* a knob added: bump USER_MAGIC (and SET_MAGIC) */
+typedef char np_is_maucs[NP == 66u ? 1 : -1];   /* a knob added: bump USER_MAGIC (and SET_MAGIC) */
 typedef struct {
     uint8_t used, base;
     uint8_t whole;                       /* it kept everything; one from an older bank its sound only */
@@ -503,7 +522,8 @@ static float rev_secs(int32_t v) { return 0.5f * fm_exp2f((float)v * 0.0490689f)
 
 /* ---------------------------------------------------------- notes and arp --- */
 /* the keys' events, main loop -> render (one writer, one reader) */
-enum { KEV_ON, KEV_OFF, KEV_ALLOFF, KEV_TAP };   /* TAP: a step written on SEQ, heard once */
+enum { KEV_ON, KEV_OFF, KEV_ALLOFF, KEV_TAP, KEV_SHAKE, KEV_CLEARKEYS };   /* SHAKE, CLEARKEYS: BOUNCE's REC and
+                                                                            * held SAVE */   /* TAP: a step written on SEQ, heard once */
 #define EVQ_N 64u
 static volatile uint32_t evq[EVQ_N];
 static volatile uint32_t evq_w, evq_r;
@@ -1200,12 +1220,75 @@ static void humanized(void)              /* the step HUMANIZE held back, now */
     chord_play();
 }
 
+/* ---- Murmuration 2: the bounce engine, ticked at 1 kHz from the render; its notes played as the arp's (the engine,
+ * USB MIDI out, the screen's notes) at the sample their millisecond falls on */
+#define BN_SEED 6876u
+static bn_params bnp;                    /* the knobs as the engine takes them (the render's) */
+static uint32_t bn_frac;                 /* samples into the millisecond, x 1000 */
+static bn_event bq[16];                  /* the notes due this millisecond */
+static uint32_t bqn;
+static volatile uint32_t bn_count;       /* bounce notes played (the tests) */
+static volatile uint32_t bn_key_count, bn_key_last;   /* the key balls' notes played, the last one (the tests) */
+static bn_view_t bn_views[2];            /* the screen's snapshots: the render fills the other one when asked */
+static volatile uint32_t bn_view_at, bn_view_req = 1;
+static void bounce_params(void)
+{
+    const uint8_t *sc = SCALE_STEPS[set.p[P_SCALE] % NSCALE];
+    uint32_t i;
+    bnp.gravity = (float)set.p[P_GRAV] / 100.0f;
+    bnp.spin = (float)set.p[P_SPIN] / 100.0f;
+    bnp.bounce = (float)set.p[P_BNC] / 100.0f;
+    bnp.size = (float)set.p[P_SIZE] / 100.0f;
+    bnp.wind = (float)set.p[P_WIND] / 100.0f;
+    bnp.sides = (uint8_t)set.p[P_SIDES];
+    bnp.balls = (uint8_t)set.p[P_BALLS];
+    bnp.quantize = QUANT_STEPS[set.p[P_QUANT] & 3];
+    bnp.ext_clock = 1;                   /* the grid: on_tick's clock (the tempo, or MIDI clock in) */
+    bnp.tempo_bpm = (float)set.p[P_TEMPO];
+    bnp.length_ms = (uint16_t)len_ms(set.p[P_LEN]);
+    for (i = 0; i < 7u; i++)
+        bnp.scale[i] = (int8_t)sc[i];
+    bnp.scale_len = 7;
+    bnp.root = (uint8_t)set.p[P_KEY];
+    bnp.octave = (int8_t)(4 + set.octave);   /* OCT- / OCT+: the base octave, C4's at 0 */
+}
+static void play(int32_t note, uint32_t vel, int32_t gate, int32_t root);
+static uint32_t bounce_due(void)         /* the notes due now, out of the engine */
+{
+    bqn = 0;
+    while (bqn < sizeof bq / sizeof bq[0] && bn_pop(&bq[bqn]))
+        bqn++;
+    return bqn;
+}
+static void bounce_play(void)            /* (rend_i: where in the block) */
+{
+    uint32_t i;
+    for (i = 0; i < bqn; i++) {
+        play(bq[i].note, bq[i].velocity ? bq[i].velocity : 1u, (int32_t)((uint32_t)bq[i].gate_ms * 441u / 10u), -1);
+        bn_count = bn_count + 1u;
+        if (bq[i].is_key) {
+            bn_key_count = bn_key_count + 1u;
+            bn_key_last = bq[i].note;
+        }
+    }
+    bqn = 0;
+}
+
 static void on_tick(void)                /* a clock tick: MIDI out, and a step where one falls */
 {
     uint32_t L = DIV_TICKS[set.p[P_RATE]];
     tick_n = (tick_n + 1u) % CLK_WRAP;
     if (clk_out_now && !sync_now && plat_midi_out_room(TO_USB))
         midi_rt(0xF8u);
+    if (arp_on_now == PL_BOUNCE) {       /* BOUNCE: QUANTIZE's grid points from this clock (internal or MIDI) */
+        uint32_t q = QUANT_STEPS[set.p[P_QUANT] & 3];
+        if (q && tick_n % (24u / q) == 0) {
+            bn_grid_tick();
+            bounce_due();
+            bounce_play();
+        }
+        return;
+    }
     if (!arp_on_now || (!nheld && arp_on_now != PL_SEQ) || tick_n % L)
         return;
     step_at = sample_clock + rend_i;
@@ -1242,6 +1325,11 @@ static void note_down(int32_t note, uint32_t vel, uint32_t by, uint32_t ch)   /*
     uint32_t i, was;
     if (note < 0 || note > 127)
         return;
+    if (arp_on_now == PL_BOUNCE) {       /* BOUNCE: a key (or a MIDI note) drops a ball that sings it */
+        bn_drop((uint8_t)note);
+        midi_count++;
+        return;
+    }
     vel = vel_curve(vel);
     if (hold_now == H_HOLD && ndown == 0)   /* HOLD: a new chord after every key was let go replaces the last */
         held_clear();
@@ -1419,6 +1507,10 @@ static void modes_follow(void)
         else {
             for (i = 0; i < nheld; i++)
                 midi_off((uint32_t)held[i]);
+            if (arp_on_now == PL_BOUNCE) {   /* BOUNCE: the keys drop balls; what was held (HOLD) goes */
+                nheld = 0;
+                held_publish();
+            }
             seq_tr = 0;                  /* SEQ: as written, from step 1, until a key transposes it */
             seq_key = -1;
             seq_left = 0;
@@ -1529,6 +1621,12 @@ static void events_in(void)
                                            * held (it would steal one) */
             if (!eng_sounding((int32_t)note) && (set.p[P_VOICES] == V_POLY ? eng_room() : !eng_active()))
                 eng_note_on((int32_t)note, e >> 16 & 0xFFu, (int32_t)(0.25f * SR));
+            break;
+        case KEV_SHAKE:                   /* BOUNCE's REC */
+            bn_shake();
+            break;
+        case KEV_CLEARKEYS:               /* BOUNCE: SAVE held, the key balls gone */
+            bn_clear_keys();
             break;
         case KEV_ALLOFF:                  /* the octave changed: the keys' notes would not find their offs (MIDI's
                                            * stay) */
@@ -1643,7 +1741,7 @@ static void engine_params(uint32_t n)    /* the knobs, as the engine takes them 
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t i, k, seg = 0;
+    uint32_t i, k, seg = 0, bouncing;
     float gain = (float)master_q12 / 4096.0f * 8300000.0f, tps;   /* MASTER, read once a block */
     if (n > ENG_BLOCK)
         n = ENG_BLOCK;
@@ -1653,10 +1751,21 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     midi_in();
     events_in();
     tps = 1.0f / tick_samples();
+    bouncing = arp_on_now == PL_BOUNCE;
+    if (bouncing) {                      /* the knobs, then the engine's milliseconds through the block */
+        bounce_params();
+        bn_set(&bnp);
+    }
     for (i = 0; i < n; i++)
         buf_l[i] = buf_r[i] = 0.0f;
     for (i = 0; i < n; i++) {            /* the clock, a sample at a time; the voices rendered up to each event */
         uint32_t ev = 0;
+        if (bouncing && (bn_frac += 1000u) >= 44100u) {   /* a millisecond: a step, and its notes where it falls */
+            bn_frac -= 44100u;
+            bn_step();
+            if (bounce_due())
+                ev |= 16u;
+        }
         if (!sync_now && (tick_acc += tps) >= 1.0f) {
             tick_acc -= 1.0f;
             ev |= 1u;
@@ -1680,8 +1789,16 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             humanized();
         if (ev & 2u && arp_on_now)
             arp_step();
+        if (ev & 16u)
+            bounce_play();
         if (ev & 1u)
             on_tick();
+    }
+    if (bn_view_req) {                   /* the screen asked: a snapshot into the buffer it is not reading */
+        uint32_t w = bn_view_at ^ 1u;
+        bn_view(&bn_views[w]);
+        bn_view_at = w;
+        bn_view_req = 0;
     }
     eng_voices(buf_l, buf_r, seg, n);
     if (eng_out(buf_l, buf_r, lr, n, gain))   /* a bad number: silence, then everything starts clean */
@@ -2118,6 +2235,25 @@ static uint32_t sound_step(uint32_t n, int32_t d, uint32_t cat)
     return browse_at(k);
 }
 
+/* Murmuration 2's start (plan/v2-bounce.md "Defaults"): BOUNCE, 96 BPM, D Dorian, a warm pluck with the delay and
+ * the reverb on moderately; the bounce knobs as PAR has them */
+#define DEFAULT_SOUND "SAW PLUCK"
+static void murmur_defaults(void)
+{
+    uint32_t i;
+    for (i = 0; i < NPRESET && !name_is(PRESET[i].name, DEFAULT_SOUND); i++)
+        ;
+    preset_load(i < NPRESET ? i : 0u);
+    set.arp_on = PL_BOUNCE;
+    set.p[P_TEMPO] = 96;
+    set.p[P_KEY] = 2;                    /* D */
+    set.p[P_SCALE] = 2;                  /* DORIAN */
+    set.p[P_DMIX] = 22;                  /* the delay and the reverb, moderately */
+    set.p[P_DFDBK] = 35;
+    set.p[P_RMIX] = 35;
+    set.p[P_RLEN] = 60;
+}
+
 static void settings_defaults(void)
 {
     uint32_t i;
@@ -2129,12 +2265,14 @@ static void settings_defaults(void)
     set.octave = 0;
     set.arp_on = 1;
     set.hold = H_OFF;                    /* a key let go stops (REC: HOLD, LATCH) */
+    if (!ma_tests)
+        murmur_defaults();
 }
 
 static int settings_ok(void)
 {
     uint32_t i;
-    if (set.magic != SET_MAGIC || !sound_ok(set.preset) || set.octave < -2 || set.octave > 2 || set.arp_on > PL_SEQ
+    if (set.magic != SET_MAGIC || !sound_ok(set.preset) || set.octave < -2 || set.octave > 2 || set.arp_on > PL_BOUNCE
         || set.hold > H_LATCH)
         return 0;
     for (i = 0; i < NP; i++)
@@ -2153,6 +2291,9 @@ void app_init(void)
 {
     uint32_t i;
     eng_init();
+#ifdef PLAT_HOST
+    ma_tests = getenv("MURMUR_MA_TESTS") && getenv("MURMUR_MA_TESTS")[0] == '1';
+#endif
 #if defined(FM1B_CPU2) && FM1B_CPU2
     if (plat_cpu2_set(1) == 0)           /* the second core takes part of the voices (fm1.toml cpu2) */
         eng_cpu2(plat_cpu2_run, plat_cpu2_wait);
@@ -2202,6 +2343,8 @@ void app_init(void)
     }
     if (set.magic != SET_MAGIC || !settings_ok())
         settings_defaults();
+    bounce_params();                     /* the bounce world: the same start every power-on (its seed) */
+    bn_init(BN_SEED, &bnp);
 #ifndef PLAT_HOST
     drift_rng ^= plat_ticks24() | 1u;    /* a different piece every power-on (the host's tests repeat) */
 #endif
@@ -2238,6 +2381,9 @@ static struct {
     uint8_t rescan;                      /* the keys as up after this scan: one still pressed sounds again (FACTORY) */
     uint8_t seq_cur;                     /* SEQ: the step the cursor is on (the keys write there), 0..LENGTH-1 */
     uint8_t redraw;
+    uint32_t save_down;                  /* BOUNCE pages: when SAVE went down (0: up); held, the key balls go */
+    uint8_t save_fired;
+    uint32_t shake_at;                   /* REC's SHAKE: when (the screen flashes) */
 } ui;
 
 /* the kind SOUNDS shows: the sound's, or USER while KIND looks at it with none saved */
@@ -2558,6 +2704,32 @@ static void param_text(uint32_t p, char *t)  /* a parameter's value as the scree
         int_text(v, t);
         text_cat(t, " STEPS");
         break;
+    case U_SPIN:                         /* SPIN: STILL in its dead zone, else which way and how much */
+        if (v > -4 && v < 4)
+            text_cat(t, "STILL");
+        else {
+            text_cat(t, v > 0 ? "CW " : "CCW ");
+            int_text(v > 0 ? v : -v, t + (v > 0 ? 3 : 4));
+        }
+        break;
+    case U_SIZE:                         /* SIZE: of the play area, 50 .. 100 % */
+        int_text(50 + v / 2, t);
+        text_cat(t, "%");
+        break;
+    case U_LEN: {
+        float ms = len_ms(v);
+        if (ms < 1000.0f) {
+            int_text((int32_t)(ms + 0.5f), t);
+            text_cat(t, " MS");
+        } else {
+            dec_text(ms / 1000.0f, 1, t);
+            text_cat(t, " S");
+        }
+        break;
+    }
+    case U_QUANT:
+        text_cat(t, QUANT_NAME[v & 3]);
+        break;
     case U_CH:
         if (v)
             int_text(v, t);
@@ -2703,7 +2875,7 @@ static void speak(void)
             text_cat(t, nm);
         }
         text_cat(t, ". PLAY ");
-        text_cat(t, PLAY_NAME[set.arp_on % 3u]);
+        text_cat(t, PLAY_NAME[set.arp_on % 4u]);
         text_cat(t, ". ");
         text_cat(t, HOLD_NAME[set.hold]);
         text_cat(t, ". ");
@@ -3040,8 +3212,36 @@ static void input(void)
             page_go(ui.page == PG_DELAY ? PG_REVERB : ui.page == PG_REVERB ? PG_CHORUS : PG_DELAY);
             continue;
         }
-        if (k == B_HOME) {                   /* HOME: the arp, again SOUNDS, and back */
-            page_go(ui.page == PG_HOME ? PG_SOUNDS : PG_HOME);
+        if (k == B_HOME) {                   /* HOME: the arp, again SOUNDS, and back. BOUNCE: the bounce screen, again
+                                              * its second knobs, again SOUNDS, and round */
+            if (set.arp_on == PL_BOUNCE)
+                page_go(ui.page == PG_BOUNCE ? PG_BOUNCE2 : ui.page == PG_BOUNCE2 ? PG_SOUNDS : PG_BOUNCE);
+            else
+                page_go(ui.page == PG_HOME ? PG_SOUNDS : PG_HOME);
+            continue;
+        }
+        if (k == B_SEL && IS_BOUNCE_PAGE(ui.page)) {   /* SCL on the bounce screen: the next scale (elsewhere SEL:
+                                                        * SOUND, as Mighty Arp) */
+            char sc[24];
+            set.p[P_SCALE] = (int16_t)((set.p[P_SCALE] + 1) % (int32_t)NSCALE);
+            set_dirty = 1;
+            sc[0] = 0;
+            text_cat(sc, KEY_NAME[set.p[P_KEY] % 12]);
+            text_cat(sc, " ");
+            text_cat(sc, SCALE_NAME[set.p[P_SCALE] % NSCALE]);
+            app_say("SCALE", sc);
+            continue;
+        }
+        if (k == B_SAVE && IS_BOUNCE_PAGE(ui.page)) {   /* on the bounce screen: SAVE as it is let go; held, the key
+                                                         * balls go */
+            ui.save_down = now | 1u;
+            ui.save_fired = 0;
+            continue;
+        }
+        if (k == B_REC && set.arp_on == PL_BOUNCE && ui.page != PG_SEQ) {   /* BOUNCE: REC = SHAKE */
+            ev_push(KEV_SHAKE, 0, 0);
+            ui.shake_at = now | 1u;
+            app_say("SHAKE", "");
             continue;
         }
         if (k == B_ENV) {                    /* ENV: the amp's envelope, again FILTER, again its envelope, round */
@@ -3085,8 +3285,13 @@ static void input(void)
         } else if (k == B_OCTUP) {
             octave_step(1);
         } else if (k == B_PLAY) {
-            set.arp_on = (uint8_t)(set.arp_on == PL_ARP ? PL_SEQ : set.arp_on == PL_SEQ ? PL_KEYS : PL_ARP);   /* ARP ->
-                                                                                                  * SEQ -> KEYS */
+            set.arp_on = (uint8_t)(set.arp_on == PL_BOUNCE ? PL_ARP : set.arp_on == PL_ARP ? PL_SEQ
+                                   : set.arp_on == PL_SEQ ? PL_KEYS : ma_tests ? PL_ARP : PL_BOUNCE);   /* BOUNCE ->
+                                                                                          * ARP -> SEQ -> KEYS */
+            if (set.arp_on == PL_BOUNCE && ui.page == PG_HOME)   /* HOME follows: the bounce screen, or the arp's */
+                ui.page = PG_BOUNCE;
+            else if (set.arp_on != PL_BOUNCE && IS_BOUNCE_PAGE(ui.page))
+                ui.page = PG_HOME;
             set_dirty = 1;
             app_say("PLAY", PLAY_NAME[set.arp_on]);
         } else if (k == B_REC) {             /* REC: NO HOLD -> HOLD -> LATCH */
@@ -3128,6 +3333,24 @@ static void input(void)
             }
         }
     }
+    if (ui.save_down) {                      /* BOUNCE pages: SAVE held 0.8 s, the key balls go; let go sooner, a save */
+        if (btn & 1u << B_SAVE) {
+            if (!ui.save_fired && now - ui.save_down >= 800u) {
+                ui.save_fired = 1;
+                ev_push(KEV_CLEARKEYS, 0, 0);
+                app_say("KEY BALLS", "CLEARED");
+            }
+        } else {
+            if (!ui.save_fired) {
+                if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
+                    set_dirty = 0;
+                    app_say("SAVED", "");
+                } else
+                    app_say("SAVE", "FAILED");
+            }
+            ui.save_down = 0;
+        }
+    }
     for (k = 0; k < NE; k++) {
         if ((e = plat_enc((int)k)) == 0)
             continue;
@@ -3136,6 +3359,9 @@ static void input(void)
         } else if (k == EN_SELECT) {         /* the two left encoders: tempo and chance, on every page */
             param_turn(P_TEMPO, e);
             ui.tempo_at = now;
+        } else if (k == EN_ALGO && set.arp_on == PL_BOUNCE) {   /* BOUNCE: ALGORITHM = SIDES */
+            param_turn(P_SIDES, e);
+            ui.chance_at = now;
         } else if (k == EN_ALGO) {
             param_turn(P_CHANCE, e * 2);
             ui.chance_at = now;
@@ -3557,9 +3783,19 @@ static void state_line(uint32_t now)     /* the arp and hold under PLAY and REC,
     char t[24];
     cv_begin(240, 28, C_BG);
     cv_text(10, 0, &FONT_XS, "PLAY", C_DIM);
-    cv_text(10, 12, &FONT_B, PLAY_NAME[set.arp_on % 3u], set.arp_on ? C_HI : C_GRAY);
+    cv_text(10, 12, &FONT_B, PLAY_NAME[set.arp_on % 4u], set.arp_on ? C_HI : C_GRAY);
+    if (set.arp_on == PL_BOUNCE) {           /* BOUNCE: the scale where the hold was, SIDES where the chance */
+        static const char *const SC_SHORT[NSCALE] = {"MAJ", "MIN", "DOR", "MIX", "HMIN"};
+        t[0] = 0;
+        text_cat(t, KEY_NAME[set.p[P_KEY] % 12]);
+        text_cat(t, " ");
+        text_cat(t, SC_SHORT[set.p[P_SCALE] % NSCALE]);
+        cv_text(62, 0, &FONT_XS, "SCALE", C_DIM);
+        cv_text(62, 12, &FONT_B, t, C_GRAY);
+    } else {
     cv_text(52, 0, &FONT_XS, "REC", C_DIM);
     cv_text(52, 12, &FONT_B, HOLD_NAME[set.hold], set.hold ? C_HI : C_GRAY);
+    }
     cv_text(120, 0, &FONT_XS, "TEMPO", C_DIM);
     if (set.p[P_CLOCK] == 2) {
         t[0] = 0;
@@ -3571,11 +3807,166 @@ static void state_line(uint32_t now)     /* the arp and hold under PLAY and REC,
     } else
         param_text(P_TEMPO, t);
     cv_text(120, 12, &FONT_B, t, ui.tempo_at && now - ui.tempo_at < 400u ? C_NOW : C_AMB);
-    cv_text(184, 0, &FONT_XS, "CHANCE", C_DIM);
-    int_text(set.p[P_CHANCE], t);
-    text_cat(t, "%");
+    cv_text(184, 0, &FONT_XS, set.arp_on == PL_BOUNCE ? "SIDES" : "CHANCE", C_DIM);
+    int_text(set.arp_on == PL_BOUNCE ? set.p[P_SIDES] : set.p[P_CHANCE], t);
+    if (set.arp_on != PL_BOUNCE)
+        text_cat(t, "%");
     cv_text(184, 12, &FONT_B, t, ui.chance_at && now - ui.chance_at < 400u ? C_NOW : C_AMB);
     cv_blit(0, 212);
+}
+
+/* ---- Murmuration 2's bounce screen (HOME in BOUNCE mode): the state line at the top, the night sky with the shape and
+ * its balls, the knob row. Cheap: one 240 x 144 canvas for the sky (about 30 times a second), the rest as it changes */
+#define SKY_Y 24                             /* the sky's canvas: rows 24 .. 167 */
+#define SKY_H 144
+#define SKY_P 70                             /* the play area's radius, pixels (bounce.h: radius 1) */
+#define NSTAR 46
+static uint8_t star_x[NSTAR], star_y[NSTAR], star_p[NSTAR];
+static const uint16_t STAR_C[4] = {RGB(34, 46, 84), RGB(62, 78, 124), RGB(112, 132, 184), RGB(196, 214, 248)};
+#define C_SHAPE RGB(84, 116, 172)            /* the shape's walls at rest: a dim sky blue */
+/* the balls: wall balls warm (golds and ambers), key balls cool (sea greens and teals), by their colour index */
+static const uint16_t BALL_W[8] = {RGB(255, 196, 92), RGB(255, 168, 80), RGB(255, 214, 140), RGB(250, 150, 110),
+                                   RGB(255, 226, 120), RGB(240, 180, 120), RGB(255, 186, 140), RGB(236, 200, 96)};
+static const uint16_t BALL_K[8] = {RGB(110, 232, 206), RGB(96, 210, 236), RGB(150, 240, 190), RGB(120, 190, 255),
+                                   RGB(90, 220, 170), RGB(160, 224, 255), RGB(110, 250, 230), RGB(140, 210, 220)};
+
+static void stars_init(void)
+{
+    uint32_t r = 0x6876ABCDu, i;
+    for (i = 0; i < NSTAR; i++) {
+        r ^= r << 13;
+        r ^= r >> 17;
+        r ^= r << 5;
+        star_x[i] = (uint8_t)(4u + r % 232u);
+        star_y[i] = (uint8_t)(2u + (r >> 8) % (SKY_H - 4u));
+        star_p[i] = (uint8_t)(r >> 20);
+    }
+}
+
+static void disc(int32_t cx, int32_t cy, float r, uint16_t c)   /* a filled circle, row by row */
+{
+    int32_t dy, R = (int32_t)(r + 0.5f);
+    for (dy = -R; dy <= R; dy++) {
+        float h2 = r * r - (float)(dy * dy);
+        int32_t h = h2 > 0.0f ? (int32_t)(fm_sqrtf(h2) + 0.35f) : 0;
+        if (h2 > -0.6f)
+            cv_rect(cx - h, cy + dy, 2 * h + 1, 1, c);
+    }
+}
+
+static void bounce_sky(uint32_t now)
+{
+    const bn_view_t *v = &bn_views[bn_view_at];
+    uint32_t i, k;
+    float shake = v->shake;
+    uint16_t bg = shake > 0.0f ? mix565(C_BG, RGB(72, 60, 140), (uint32_t)(shake * 150.0f)) : C_BG;
+    cv_begin(240, SKY_H, bg);
+    for (i = 0; i < NSTAR; i++) {            /* the stars, a few twinkling now and then */
+        uint32_t lvl = star_p[i] & 3u, x = star_x[i], y = star_y[i];
+        if ((((now >> 6) + star_p[i] * 7u) % 61u) < 3u)
+            lvl = 3;
+        cv_pset((int32_t)x, (int32_t)y, STAR_C[lvl]);
+        if ((star_p[i] & 31u) == 31u) {      /* the brightest: a small cross */
+            cv_pset((int32_t)x - 1, (int32_t)y, STAR_C[1]);
+            cv_pset((int32_t)x + 1, (int32_t)y, STAR_C[1]);
+            cv_pset((int32_t)x, (int32_t)y - 1, STAR_C[1]);
+            cv_pset((int32_t)x, (int32_t)y + 1, STAR_C[1]);
+        }
+    }
+    if (v->sides >= BN_MIN_SIDES && v->sides <= BN_MAX_SIDES) {
+        const int32_t cx = 120, cy = SKY_H / 2;
+        for (k = 0; k < v->sides; k++) {     /* the walls: thin pale lines, a struck one gold, fading */
+            float f = v->wall_flash[k];
+            int32_t x0 = cx + (int32_t)(v->vx[k] * SKY_P + 0.5f), y0 = cy + (int32_t)(v->vy[k] * SKY_P + 0.5f);
+            int32_t x1 = cx + (int32_t)(v->vx[k + 1] * SKY_P + 0.5f), y1 = cy + (int32_t)(v->vy[k + 1] * SKY_P + 0.5f);
+            uint16_t c = f > 0.0f ? mix565(C_SHAPE, C_HI, (uint32_t)(fm_minf(f * 1.3f, 1.0f) * 256.0f)) : C_SHAPE;
+            cv_line(x0, y0, x1, y1, c);
+            if (f > 0.08f) {                 /* lit: thicker, its note name just outside its middle */
+                float mx = (v->vx[k] + v->vx[k + 1]) * 0.5f, my = (v->vy[k] + v->vy[k + 1]) * 0.5f;
+                float d = fm_sqrtf(mx * mx + my * my), ox = d > 0.01f ? mx / d : 0.0f, oy = d > 0.01f ? my / d : 0.0f;
+                int32_t sx = ox > 0.0f ? 1 : -1, sy = oy > 0.0f ? 1 : -1;
+                char nt[8];
+                if (fm_fabsf(ox) > fm_fabsf(oy))
+                    cv_line(x0 + sx, y0, x1 + sx, y1, c);
+                else
+                    cv_line(x0, y0 + sy, x1, y1 + sy, c);
+                if (f > 0.2f) {
+                    int32_t tx = cx + (int32_t)((mx + ox * 0.13f) * SKY_P), ty = cy + (int32_t)((my + oy * 0.13f) * SKY_P);
+                    note_text(v->wall_note[k], nt);
+                    cv_text(tx - text_w(&FONT_T, nt) / 2, ty - 6, &FONT_T, nt,
+                            mix565(bg, C_NOW, (uint32_t)(fm_minf(f * 1.5f, 1.0f) * 256.0f)));
+                }
+            }
+        }
+        for (i = 0; i < BN_MAX_BALLS; i++) { /* the balls: a fading trail, a glow, the ball; key balls cool */
+            const bn_ball_view *b = &v->ball[i];
+            uint16_t col;
+            float r, g;
+            int32_t bx, by;
+            if (!b->active)
+                continue;
+            col = b->is_key ? BALL_K[b->colour & 7u] : BALL_W[b->colour & 7u];
+            r = b->r * SKY_P;
+            g = b->glow;
+            for (k = b->trail_n; k-- > 1u;) {   /* (the trail's first point is about where the ball is) */
+                uint32_t a = (uint32_t)(150u * (b->trail_n - k) / (b->trail_n + 1u));
+                disc(cx + (int32_t)(b->tx[k] * SKY_P), cy + (int32_t)(b->ty[k] * SKY_P),
+                     fm_maxf(1.0f, r * (1.0f - 0.08f * (float)k)), mix565(bg, col, a));
+            }
+            bx = cx + (int32_t)(b->x * SKY_P + 0.5f);
+            by = cy + (int32_t)(b->y * SKY_P + 0.5f);
+            disc(bx, by, r + 2.0f + 2.5f * g, mix565(bg, col, (uint32_t)(40.0f + 90.0f * g)));   /* the glow */
+            disc(bx, by, r, mix565(col, C_NOW, (uint32_t)(g * 200.0f)));
+            cv_pset(bx - 1, by - 1, mix565(col, C_WHITE, 140u));   /* a glint */
+        }
+    }
+    cv_blit(0, SKY_Y);
+    bn_view_req = 1;                         /* the next snapshot, from the render */
+}
+
+static void bounce_draw(uint32_t now)
+{
+    char t[48], nm[16];
+    const page_t *pg = &PAGE[ui.page];
+    uint32_t i;
+    cv_begin(240, SKY_Y, C_BG);              /* the state line: BOUNCE, the sound, the tempo (QUANTIZE on), the scale */
+    if (now < ui.msg_until) {
+        int32_t x = cv_text(8, 3, &FONT_B, ui.msg[0], C_NOW);
+        cv_text(x + 8, 3, &FONT_B, ui.msg[1], C_HI);
+    } else {
+        int32_t x = cv_text(8, 3, &FONT_B, "BOUNCE", C_HI), r;
+        t[0] = 0;
+        if (set.p[P_QUANT]) {
+            int_text(set.p[P_TEMPO], t);
+            text_cat(t, " BPM  ");
+        }
+        text_cat(t, KEY_NAME[set.p[P_KEY] % 12]);
+        text_cat(t, " ");
+        text_cat(t, SCALE_NAME[set.p[P_SCALE] % NSCALE]);
+        r = 232 - text_w(&FONT_XS, t);
+        cv_text(r, 7, &FONT_XS, t, C_GRAY);
+        sound_title(set.preset, nm);
+        if (x + 8 + text_w(&FONT_XS, nm) < r - 6)
+            cv_text(x + 8, 7, &FONT_XS, nm, C_AMB);
+    }
+    cv_rect(8, SKY_Y - 1, 224, 1, C_LINE);
+    cv_blit(0, 0);
+    bounce_sky(now);
+    cv_begin(240, 240 - SKY_Y - SKY_H, C_BG);   /* the knob row, as Mighty Arp's HOME */
+    cv_rect(8, 0, 224, 1, C_LINE);
+    cv_rect(ui.page == PG_BOUNCE ? 222 : 228, 3, 4, 2, C_GRAY);   /* which of the two knob pages: a mark */
+    cv_rect(ui.page == PG_BOUNCE ? 228 : 222, 3, 4, 2, C_LINE);
+    for (i = 0; i < 4u; i++) {
+        uint32_t p = pg->p[i];
+        int32_t cx = 37 + (int32_t)i * 55;
+        int lit = ui.turned_at[i] && now - ui.turned_at[i] < 400u;
+        const char *n2 = par_name(p);
+        knob_draw(&kn_small, cx, 21, par_frac(p, 240), lit ? C_NOW : C_HI, 0);
+        param_text(p, t);
+        cv_text(cx - text_w(&FONT_B, t) / 2, 36, &FONT_B, t, lit ? C_NOW : C_HI);
+        cv_text(cx - text_w(&FONT_XS, n2) / 2, 54, &FONT_XS, n2, C_GRAY);
+    }
+    cv_blit(0, SKY_Y + SKY_H);
 }
 
 static void draw(void)
@@ -3583,6 +3974,10 @@ static void draw(void)
     char t[48];
     uint32_t i, now = plat_ms();
     const page_t *pg = &PAGE[ui.page];
+    if (IS_BOUNCE_PAGE(ui.page)) {
+        bounce_draw(now);
+        return;
+    }
     header(now);
     if (ui.page == PG_HOME) {
         /* HOME: the arp large, then the four macros in a row */
@@ -3698,9 +4093,10 @@ void app_ui_init(void)
 {
     theme();
     knobs_init();
+    stars_init();
     touch_on(1);                             /* velocity: the keys' readings on */
     lcd_fill(0, 0, 240, 240, C_BG);
-    ui.page = PG_HOME;
+    ui.page = set.arp_on == PL_BOUNCE ? PG_BOUNCE : PG_HOME;
     ui.redraw = 1;
 }
 
@@ -3719,6 +4115,18 @@ void app_frame(void)
     if (viz_w != last_viz || ((viz_w || ui.page == PG_GLOBAL || scope_shown())
                                && now - last_frame >= 50u))   /* the notes move (GLOBAL's load, HOME's scope) */
         ui.redraw = 1;
+    if (IS_BOUNCE_PAGE(ui.page)) {           /* the bounce screen: the sky about 30 times a second, the rest as it
+                                              * changes (a knob lit fades: all of it while one is) */
+        uint32_t i, lit = now - ui.shake_at < 400u;
+        for (i = 0; i < 4u; i++)
+            lit |= ui.turned_at[i] && now - ui.turned_at[i] < 500u;
+        if (lit || (ui.chance_at && now - ui.chance_at < 500u) || (ui.tempo_at && now - ui.tempo_at < 500u))
+            ui.redraw = ui.redraw || now - last_frame >= 33u;
+        else if (!ui.redraw && now - last_frame >= 33u) {
+            last_frame = now;
+            bounce_sky(now);
+        }
+    }
     if (ui.page == PG_SEQ && seq_at != last_seq) {   /* the step playing moved (a tie's or a rest's too) */
         last_seq = seq_at;
         ui.redraw = 1;
@@ -3790,6 +4198,28 @@ int app_expect(const char *what, int *got)
         *got = users.u[(uint32_t)(atoi(what + 4) - 1) % NUSER].name;
     else if (!strncmp(what, "step", 4) && what[4] >= '1' && what[4] <= '9')   /* stepN: its note (255 a rest) */
         *got = set.seq_note[(uint32_t)(atoi(what + 4) - 1) % SEQ_N];
+    else if (!strcmp(what, "bounce_notes"))  /* the bounce engine's notes played since the start */
+        *got = (int)bn_count;
+    else if (!strcmp(what, "bn_key_notes"))  /* the key balls' notes played, and the last of them */
+        *got = (int)bn_key_count;
+    else if (!strcmp(what, "bn_key_last"))
+        *got = (int)bn_key_last;
+    else if (!strcmp(what, "bn_balls") || !strcmp(what, "bn_keys") || !strcmp(what, "bn_shake")) {   /* its balls in
+                                                     * play, the key balls among them, the shake's flash (x 100) */
+        static bn_view_t v;
+        bn_view(&v);
+        if (what[3] == 'b')
+            *got = v.n_balls;
+        else if (what[3] == 's')
+            *got = (int)(v.shake * 100.0f);
+        else
+            for (*got = 0, i = 0; i < BN_MAX_BALLS; i++)
+                *got += v.ball[i].active && v.ball[i].is_key;
+    }
+    else if (!strcmp(what, "play_bounce")) { /* (always 0) PLAY straight to BOUNCE */
+        set.arp_on = PL_BOUNCE;
+        *got = 0;
+    }
     else if (!strcmp(what, "play_keys")) {   /* (always 0) PLAY straight to KEYS, not through SEQ (a step of it
                                           * would sound on the way: the tests that count notes) */
         set.arp_on = PL_KEYS;

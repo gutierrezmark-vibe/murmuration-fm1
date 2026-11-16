@@ -1,0 +1,30 @@
+# Murmuration 2: ENV and LFO change BOUNCE's sound (the peak, measured while it plays alone)
+wait 600
+expect arp 3
+wait 2000
+peakreset
+wait 4000
+expect peak_db_min -30
+# ENV: a long attack under a short gate: the notes hardly open (quiet)
+tap ENV
+expect page 2
+spin K1 100
+expect attack 100
+wait 4000
+peakreset
+wait 4000
+expect peak_db_max -12
+shot env_slow.png
+spin K1 -100
+expect attack 0
+# LFO: tremolo and vibrato on (the page's knobs reach the engine)
+tap LFO
+expect page 3
+spin K3 60
+spin K4 80
+expect vibrato 60
+expect tremolo 80
+peakreset
+wait 3000
+expect peak_db_min -30
+shot lfo.png

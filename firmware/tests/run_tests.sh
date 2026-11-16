@@ -21,6 +21,7 @@ run() {
 python3 tests/make_sounds_test.py > app/tests/sounds.txt   # every sound, from app.c's list
 run host-build sh build.sh --host
 run bounce-engine sh tests/host/bounce_test.sh   # the bounce engine alone (app/bounce)
+export MURMUR_MA_TESTS=1                  # Mighty Arp's scripts: its defaults, ARP first (app.c ma_tests)
 run basic $H app/tests/basic.txt $B/host
 run release $H app/tests/release.txt $B/host
 run recover $H app/tests/recover.txt $B/host
@@ -40,4 +41,7 @@ run seq2 $H app/tests/seq2.txt $B/host
 run bassfx $H app/tests/bassfx.txt $B/host
 run random $H app/tests/random.txt $B/host
 run sounds $H app/tests/sounds.txt $B/host
+export MURMUR_MA_TESTS=0                  # Murmuration 2's own: as it boots
+run bounce $H app/tests/bounce.txt $B/host
+run bounce_env $H app/tests/bounce_env.txt $B/host
 exit $FAIL
