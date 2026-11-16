@@ -1327,7 +1327,6 @@ static void note_down(int32_t note, uint32_t vel, uint32_t by, uint32_t ch)   /*
         return;
     if (arp_on_now == PL_BOUNCE) {       /* BOUNCE: a key (or a MIDI note) drops a ball that sings it */
         bn_drop((uint8_t)note);
-        midi_count++;
         return;
     }
     vel = vel_curve(vel);

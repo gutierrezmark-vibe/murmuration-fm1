@@ -5,6 +5,7 @@ usb_manufacturer = "Murmuration"
 usb_product = "Murmuration FM-1"
 o2 = ["dsp/engine.c", "bounce/bounce.c"]   # the sound and the bounce engine, compiled at -O2 (the unity build is -Os)
 include = ["bounce"]           # bounce.h
+device_include = ["device_inc"]   # math.h for the device: the bounce engine on fastmath (the toolchain has no libm headers)
 words = "words.tsv"
 ble = false                    # Bluetooth MIDI: off
 cpu2 = true                    # the second core renders part of the voices
