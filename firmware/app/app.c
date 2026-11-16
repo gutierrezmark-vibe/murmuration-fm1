@@ -4299,9 +4299,10 @@ static void state_line(uint32_t now)     /* the arp and hold under PLAY and REC,
 
 /* ---- Murmuration 2's bounce screen (HOME in BOUNCE mode): the state line at the top, the night sky with the shape and
  * its balls, the knob row. Cheap: one 240 x 144 canvas for the sky (about 30 times a second), the rest as it changes */
-#define SKY_Y 24                             /* the sky's canvas: rows 24 .. 167 */
-#define SKY_H 144
-#define SKY_P 70                             /* the play area's radius, pixels (bounce.h: radius 1) */
+#define SKY_Y 24                             /* the sky's canvas: rows 24 .. 143 (Murmuration 3: the canvas holds 120
+                                              * rows now, app.h) */
+#define SKY_H 120
+#define SKY_P 58                             /* the play area's radius, pixels (bounce.h: radius 1) */
 #define NSTAR 46
 static uint8_t star_x[NSTAR], star_y[NSTAR], star_p[NSTAR];
 static const uint16_t STAR_C[4] = {RGB(34, 46, 84), RGB(62, 78, 124), RGB(112, 132, 184), RGB(196, 214, 248)};
@@ -4447,10 +4448,12 @@ static void bounce_draw(uint32_t now)
     cv_rect(8, SKY_Y - 1, 224, 1, C_LINE);
     cv_blit(0, 0);
     bounce_sky(now);
-    cv_begin(240, 240 - SKY_Y - SKY_H, C_BG);   /* the knob row, as Mighty Arp's HOME */
+    cv_begin(240, 240 - SKY_Y - SKY_H, C_BG);   /* the knob row, as Mighty Arp's HOME (12 rows lower: the sky is
+                                                 * shorter) */
     cv_rect(8, 0, 224, 1, C_LINE);
     cv_rect(ui.page == PG_BOUNCE ? 222 : 228, 3, 4, 2, C_GRAY);   /* which of the two knob pages: a mark */
     cv_rect(ui.page == PG_BOUNCE ? 228 : 222, 3, 4, 2, C_LINE);
+    cv_oy = 12;                              /* (gfx.c: the canvas's rows drawn 12 down) */
     for (i = 0; i < 4u; i++) {
         uint32_t p = pg->p[i];
         int32_t cx = 37 + (int32_t)i * 55;
@@ -4559,15 +4562,15 @@ static void draw(void)
 }
 
 /* the boot screen (APP_SPLASH): MURMUR under a night sky, a picture made by tools/make_splash.py
- * (splash.h, run-length RGB565), unpacked into the canvas in two bands (it holds 240 x 144) */
+ * (splash.h, run-length RGB565), unpacked into the canvas in two bands (it holds 240 x 120) */
 #include "splash.h"
 void app_splash(void)
 {
     uint32_t r = 0, left = SPLASH_RLE[1], y0, y, x;
     uint16_t c = SPLASH_RLE[0];
     theme();
-    for (y0 = 0; y0 < 240u; y0 += 144u) {
-        uint32_t h = y0 ? 96u : 144u;
+    for (y0 = 0; y0 < 240u; y0 += 120u) {   /* (two bands of 120: the canvas's rows, app.h) */
+        uint32_t h = 120u;
         cv_begin(240, h, C_BG);
         for (y = 0; y < h; y++)
             for (x = 0; x < 240u; x++) {
