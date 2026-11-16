@@ -22,7 +22,7 @@
 #define DRAG          0.05f      /* v *= 1 - DRAG dt */
 #define VMAX          6.0f       /* speed clamp, R/s */
 #define SPIN_DEAD     0.04f
-#define SPIN_MAX      4.0f       /* rad/s at full knob */
+#define SPIN_MAX      2.5f       /* rad/s at full knob (much faster pins the balls in the corners: a centrifuge) */
 #define E_MIN         0.35f      /* restitution range */
 #define E_RANGE       0.70f
 #define FRICTION      0.9f       /* tangential relative velocity kept per impact */
@@ -213,7 +213,7 @@ static void release(void) {
 void bn_defaults(bn_params *p) {
     static const int8_t dorian[7] = {0, 2, 3, 5, 7, 9, 10};
     int i;
-    p->gravity = 0.35f; p->spin = 0.34f; p->bounce = 0.714f; p->size = 0.70f; p->wind = 0.25f;
+    p->gravity = 0.35f; p->spin = 0.42f; p->bounce = 0.714f; p->size = 0.70f; p->wind = 0.25f;
     p->sides = 5; p->balls = 3; p->quantize = 0; p->ext_clock = 0;
     p->tempo_bpm = 96.0f; p->length_ms = 180;
     for (i = 0; i < 12; i++) p->scale[i] = i < 7 ? dorian[i] : 0;
@@ -426,8 +426,10 @@ void bn_step(void) {
     /* 6. rest kick (only with wind) */
     for (i = 0; i < BN_MAX_BALLS; i++) {
         ball_t *b = &W.b[i];
+        float sx, sy;
         if (!b->active) continue;
-        if (b->vx * b->vx + b->vy * b->vy < REST_SPEED * REST_SPEED) {
+        sx = b->vx + W.omega * b->y; sy = b->vy - W.omega * b->x;   /* speed relative to the turning shape */
+        if (sx * sx + sy * sy < REST_SPEED * REST_SPEED) {
             if (++b->rest >= REST_MS) {
                 b->rest = 0;
                 if (W.p.wind > 0.0f) {

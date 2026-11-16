@@ -31,7 +31,7 @@
   var F = Math.fround;
   var DT = F(0.001), PI = F(3.14159265358979), TWO_PI = F(6.28318530717959);
   var G_MAX = 4.0, WIND_MAX = 1.5, WIND_TAU = 1.5, WIND_HOLD_MIN = 2000, WIND_HOLD_RNG = 3000;
-  var DRAG = 0.05, VMAX = 6.0, SPIN_DEAD = 0.04, SPIN_MAX = 4.0, E_MIN = 0.35, E_RANGE = 0.70, FRICTION = 0.9;
+  var DRAG = 0.05, VMAX = 6.0, SPIN_DEAD = 0.04, SPIN_MAX = 2.5, E_MIN = 0.35, E_RANGE = 0.70, FRICTION = 0.9;
   var NOTE_MIN_S = 0.12, COOLDOWN_MS = 35, VEL_FULL_S = 2.5, REST_SPEED = 0.08, REST_MS = 1500;
   var KICK_MIN = 1.0, KICK_RNG = 1.5, SHAKE_MIN = 2.0, SHAKE_RNG = 2.0, SHAKE_SPIN = 2.5, SHAKE_TAU = 0.8;
   var FLASH_MS = 250.0, SHAKE_FLASH_MS = 300.0, R_MID = 0.0525, R_STEP = 0.0175, SLIP = 0.001, PUSH_PASSES = 4;
@@ -160,7 +160,7 @@
 
   /* ---- public ---- */
   function defaults() {
-    return { gravity: 0.35, spin: 0.34, bounce: 0.714, size: 0.70, wind: 0.25, sides: 5, balls: 3, quantize: 0,
+    return { gravity: 0.35, spin: 0.42, bounce: 0.714, size: 0.70, wind: 0.25, sides: 5, balls: 3, quantize: 0,
              ext_clock: 0, tempo_bpm: 96, length_ms: 180, scale: [0, 2, 3, 5, 7, 9, 10, 0, 0, 0, 0, 0], scale_len: 7,
              root: 2, octave: 4 };
   }
@@ -361,7 +361,8 @@
     for (i = 0; i < MAX_BALLS; i++) {
       b = W.b[i];
       if (!b.active) continue;
-      if (b.vx * b.vx + b.vy * b.vy < REST_SPEED * REST_SPEED) {
+      var sx = b.vx + W.omega * b.y, sy = b.vy - W.omega * b.x;   /* speed relative to the turning shape */
+      if (sx * sx + sy * sy < REST_SPEED * REST_SPEED) {
         if (++b.rest >= REST_MS) {
           b.rest = 0;
           if (W.p.wind > 0) {
