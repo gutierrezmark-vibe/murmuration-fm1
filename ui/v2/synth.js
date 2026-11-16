@@ -130,13 +130,13 @@
   function sound(name, about, o) { var p = {}, k; for (k in BASE) p[k] = BASE[k]; for (k in o) p[k] = o[k]; return { name: name, about: about, p: p }; }
   var PRESETS = [
     sound('WARM PLUCK', 'soft saw pluck, round and woody', {
-      detune: 0.25, sub: 0.22, cutoff: 360, reso: 0.18, envAmt: 3.6, keyTrack: 0.55, fdecay: 0.26, fsustain: 0.08, frelease: 0.35,
+      detune: 0.25, sub: 0.22, cutoff: 470, reso: 0.18, envAmt: 4.2, keyTrack: 0.55, fdecay: 0.26, fsustain: 0.08, frelease: 0.35,
       attack: 0.002, decay: 0.8, sustain: 0.18, release: 0.5, cMix: 0.3, dMix: 0.2, rMix: 0.3, rLen: 3.2, rDark: 0.55, level: 1.75 }),
     sound('SOFT SAW', 'gentle saw keys, a little vibrato', {
       detune: 0.45, attack: 0.02, decay: 1.2, sustain: 0.55, release: 0.8, cutoff: 1000, reso: 0.1, envAmt: 1.6,
       fattack: 0.02, fdecay: 0.8, fsustain: 0.35, frelease: 0.8, lfoRate: 5, vibrato: 0.18, cMix: 0.45, rMix: 0.32, level: 1.75 }),
     sound('E.PIANO', 'warm electric piano with a soft bark', {
-      wave: 'SINE', ratio: 1, tone: 0.2, strike: 0.5, bite: 0.07, detune: 0.1, velocity: 0.85, attack: 0.001, decay: 2.2,
+      wave: 'SINE', ratio: 1, tone: 0.3, strike: 0.6, bite: 0.07, detune: 0.1, velocity: 0.85, attack: 0.001, decay: 2.2,
       sustain: 0.22, release: 0.6, cutoff: 3200, reso: 0.05, envAmt: 1.2, keyTrack: 0.3, fdecay: 1.2, fsustain: 0.3,
       lfoRate: 4.2, tremolo: 0.3, cMix: 0.22, dMix: 0.16, rMix: 0.26, rLen: 2.6, level: 0.67 }),
     sound('KALIMBA', 'thumb-piano plink, woody, short', {
@@ -156,7 +156,7 @@
       reso: 0.3, envAmt: 1.5, fdecay: 0.4, fsustain: 0.5, attack: 0.005, decay: 0.4, sustain: 0.7, release: 0.25,
       dMix: 0.3, dTime: '1/8D', rMix: 0.25, level: 1.52 }),
     sound('GLASSY PLUCK', 'clear, glassy pluck (short, not a bell)', {
-      wave: 'TRI', ratio: 2, tone: 0.28, strike: 0.35, bite: 0.05, detune: 0.15, attack: 0.001, decay: 0.55, sustain: 0.05,
+      wave: 'TRI', ratio: 2, tone: 0.32, velocity: 0.9, strike: 0.35, bite: 0.05, detune: 0.15, attack: 0.001, decay: 0.55, sustain: 0.05,
       release: 0.6, cutoff: 4200, reso: 0.1, envAmt: 1.2, keyTrack: 0.4, fdecay: 0.3, cMix: 0.3, dMix: 0.25,
       dTime: '1/4', rMix: 0.38, rLen: 4.5, rShim: 0.18, level: 1.0 })
   ];
@@ -484,7 +484,7 @@
       var sg = node(c.createGain()); sg.gain.value = p.sub * 0.9 / wg; so.connect(sg); sg.connect(mix);
     }
     /* 2-op FM: TONE (steady) + STRIKE (a burst that fades in BITE TIME) */
-    var velFM = 1 - vk * 0.7 * (1 - vn), Ib = 2.2 * Math.pow(p.tone, 1.4) * velFM, Is = 7 * Math.pow(p.strike, 1.2) * velFM;
+    var velFM = (1 - vk) + vk * 1.15 * Math.pow(vn, 1.2), Ib = 2.2 * Math.pow(p.tone, 1.4) * velFM, Is = 7 * Math.pow(p.strike, 1.2) * velFM;
     if (Ib + Is > 0.002) {
       var mo = src(c.createOscillator()), mg = node(c.createGain()), fd = f * p.ratio;
       mo.type = 'sine'; mo.frequency.value = fd; link(pc, mo.detune);
