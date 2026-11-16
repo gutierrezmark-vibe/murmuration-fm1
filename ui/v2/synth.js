@@ -510,7 +510,7 @@
     var last = v.srcs[0]; last.onended = function () { me.free(v); };
     return v;
   };
-  S.active = function () { var now = this.ctx ? this.ctx.currentTime : 0; return this.voices.filter(function (v) { return v.end > now; }).length; };
+  S.active = function () { var now = this.ctx ? this.ctx.currentTime : 0; return this.voices.filter(function (v) { return v.t0 <= now && v.end > now + 0.013; }).length; };
   S.allOff = function () { if (!this.ctx) return; var now = this.ctx.currentTime, me = this; this.voices.forEach(function (v) { me.kill(v, now); }); this.mono = null; };
 
   root.Synth = {

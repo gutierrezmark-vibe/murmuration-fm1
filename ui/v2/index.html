@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Murmuration 2 · bouncing notes · for the M-VAVE FM-1</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+
+<header class="top glass">
+  <div class="lockup">
+    <svg viewBox="0 0 40 40" aria-hidden="true" class="glyph"><polygon points="20,4 35,15 29,33 11,33 5,15" fill="none" stroke="#9ccfff" stroke-width="1.6"/><circle cx="17" cy="21" r="3.2" fill="#ffd27a"/><circle cx="25" cy="15" r="2.2" fill="#8fb8ff"/></svg>
+    <div>
+      <div class="word">M<span class="u">U</span>RM<span class="u">U</span>RATION <b>2</b></div>
+      <div class="sub">bouncing notes · FM-1 browser sketch</div>
+    </div>
+  </div>
+  <div class="hgroup sound" title="The sound (PRESETS on the FM-1). Keys [ and ]">
+    <small>Sound</small>
+    <div class="row"><button id="soundPrev" class="chip sq" aria-label="Previous sound">‹</button><select id="sound" aria-label="Sound"></select><button id="soundNext" class="chip sq" aria-label="Next sound">›</button></div>
+  </div>
+  <div class="hgroup" title="Scale and root: the walls climb this scale (SCL on the FM-1 = next scale)">
+    <small>Scale</small>
+    <div class="row"><select id="root" aria-label="Root"></select><select id="scale" aria-label="Scale"></select></div>
+  </div>
+  <div class="hgroup" title="Octave (OCT− / OCT+ on the FM-1). Keys - and =">
+    <small>Octave</small>
+    <div class="row"><button id="octDown" class="chip sq" aria-label="Octave down">−</button><span id="octVal" class="val">OCT 4</span><button id="octUp" class="chip sq" aria-label="Octave up">+</button></div>
+  </div>
+  <div class="hgroup tempo" title="Tempo (SELECT on the FM-1): drag up/down, scroll, or arrow keys. Used by QUANTIZE and the delay">
+    <small>Tempo</small>
+    <div class="row"><output id="bpm" tabindex="0" role="spinbutton" aria-label="Tempo in BPM">96</output><span class="unit">BPM</span></div>
+  </div>
+  <div class="spacer"></div>
+  <span class="voices" title="Voices sounding (of 8)">voices <b id="voices">–</b></span>
+  <button id="shake" class="chip hot" title="SHAKE: kick every ball (REC on the FM-1; key Enter)">Shake!</button>
+  <button id="play" class="chip on" title="Play / stop (PLAY on the FM-1; Space)">Stop</button>
+  <input id="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume" title="Volume (MASTER)">
+</header>
+
+<main>
+  <section class="left">
+    <div class="devwrap">
+      <canvas id="fm1" class="fm1" aria-label="The FM-1: drag the knobs, click the buttons and keys"></canvas>
+      <button id="wake" class="wake">Click to wake the sky <span>sound on · or press any key</span></button>
+    </div>
+    <div class="dock glass">
+      <div class="group" id="home1grp">
+        <div class="gt">HOME <span>KNOB 1–4 on the FM-1</span></div>
+        <div class="knobs4" id="home1"></div>
+      </div>
+      <div class="group" id="home2grp">
+        <div class="gt">HOME again <span>press HOME twice</span></div>
+        <div class="knobs4" id="home2"></div>
+      </div>
+      <div class="group side">
+        <div class="gt">SIDES <span>ALGORITHM</span></div>
+        <div class="seg" id="sides" role="group" aria-label="Sides"></div>
+        <div class="row2">
+          <button id="clearKeys" class="chip" title="Remove the key balls (hold SAVE on the FM-1; Backspace)">Clear key balls</button>
+          <button id="restart" class="chip" title="Start the balls again from a new seed">New start</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="right glass" aria-label="Synth pages">
+    <div class="ptitle">Synth <span>the FM-1’s KNOB 1–4 follow the page you pick</span></div>
+    <nav id="tabs" class="tabs" role="tablist"></nav>
+    <div id="pageBox" class="pagebox"></div>
+    <div class="ptitle">Keys <span>each key drops a ball that sings its note</span></div>
+    <div id="keymap" class="keymap" aria-label="Computer keys on the FM-1 keyboard"></div>
+    <p class="help">Space play/stop · Enter shake · − = octave · [ ] sound · Backspace clear key balls · drag or scroll a knob (Shift = fine), double-click to reset</p>
+  </aside>
+</main>
+<div id="toast" class="toast" aria-live="polite"></div>
+
+<script src="bounce.js"></script>
+<script src="synth.js"></script>
+<script src="screen.js"></script>
+<script src="panel.js"></script>
+<script src="sky.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
