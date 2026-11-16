@@ -166,6 +166,32 @@ static int compose(int w, int stress)
     return (int)(8 * 4 * beat) + 4 * SR;   /* and 4 s of tail */
 }
 
+/* the worst case: all 10 voices held the whole time (SUN 4, PLANETS 4, MOON, COMET), hats and kicks in sixteenths,
+ * the tension's riser and the flare (render's macros), 8 bars */
+static int compose_worst(int w)
+{
+    float beat = 60.0f / BPM[w] * SR, six = beat / 4.0f;
+    int i, len = (int)(8 * 4 * beat);
+    const chord_t *c = &PROG[w][0];
+    nev = 0;
+    for (i = 0; i < 4; i++) {
+        add(0, ENG_PART_SUN, place(c->pc[i], 55 + i * 3), 90, -1, 0);
+        add(0, ENG_PART_PLANETS, place(c->pc[i], 70 + i * 3), 90, -1, -0.6f + 0.4f * (float)i);
+    }
+    add(0, ENG_PART_MOON, place(c->bass, 33), 100, -1, 0);
+    add(0, ENG_PART_COMET, place(c->pc[1], 76), 100, -1, 0);
+    for (i = 0; i * six < len; i++) {
+        add((int)(i * six), 4, ENG_DRUM_HATC, 80, 0, 0.3f);
+        if (i % 4 == 0)
+            add((int)(i * six), 4, ENG_DRUM_KICK, 100, 0, 0);
+        if (i % 8 == 4)
+            add((int)(i * six), 4, ENG_DRUM_SNARE, 90, 0, 0);
+    }
+    add((int)(7 * 4 * beat), 4, ENG_DRUM_BOOM, 100, 0, 0);
+    qsort(ev, (size_t)nev, sizeof ev[0], cmp_ev);
+    return len;
+}
+
 static float outl[MAXS], outr[MAXS];
 static int32_t lr[2 * NB];
 static float bl[NB], br[NB];
@@ -189,6 +215,7 @@ static int c2_wait(void) { return 0; }
 
 typedef struct {
     double voices, c2, out, set;         /* seconds in each, over the render */
+    double nact;                         /* voices sounding, summed a block */
     int blocks, bad;
 } cost_t;
 
@@ -244,6 +271,7 @@ static int render(int w, int len, int only, float space, float energy, cost_t *c
         cost->voices += t2 - t1;
         cost->c2 += t_c2;
         cost->set += t1 - t0;
+        cost->nact += eng_active();
         cost->blocks++;
         for (i = 0; i < n && s + i < MAXS; i++) {
             outl[s + i] = (float)lr[2 * i] / 8388607.0f;
@@ -396,6 +424,7 @@ static double legacy_cost(int nvoice, cost_t *c)
         t1 = now();
         c->bad += eng_out(bl, br, lr, NB, 8388607.0f);
         c->out += now() - t1;
+        c->nact += eng_active();
         c->blocks++;
     }
     return 0;
@@ -405,12 +434,84 @@ static double legacy_cost(int nvoice, cost_t *c)
 static double crit(const cost_t *c) { return ((c->voices - c->c2 > c->c2 ? c->voices - c->c2 : c->c2) + c->out + c->set) / c->blocks * 1e6; }
 static double total(const cost_t *c) { return (c->voices + c->out + c->set) / c->blocks * 1e6; }
 
+/* the parts' bookkeeping: budgets, stealing within a part, borrowing, mono parts, meters, the single path */
+static int blocks(int n)
+{
+    int i, bad = 0;
+    for (i = 0; i < n; i++) {
+        ws_play(ws_world(0), 72, 0.5f, 0.5f, 1.0f, NB);
+        memset(bl, 0, sizeof bl), memset(br, 0, sizeof br);
+        eng_voices(bl, br, 0, NB);
+        bad += eng_out(bl, br, lr, NB, 8388607.0f);
+    }
+    return bad;
+}
+#define CHECK(c, ...) do { if (!(c)) { printf("  FAIL: " __VA_ARGS__); printf("\n"); fail = 1; } } while (0)
+static int logic_tests(void)
+{
+    int fail = 0, i;
+    settle();
+    blocks(1);
+    for (i = 0; i < 6; i++)
+        eng_note_on_part(ENG_PART_SUN, 50 + i * 2, 90, -1, 0);
+    blocks(2);
+    CHECK(eng_part_active(ENG_PART_SUN) == 4, "SUN 6 held: %u voices, not its 4", eng_part_active(ENG_PART_SUN));
+    for (i = 0; i < 6; i++)
+        eng_note_on_part(ENG_PART_PLANETS, 70 + i * 2, 90, -1, 0.5f);
+    eng_note_on_part(ENG_PART_MOON, 38, 90, -1, 0);
+    eng_note_on_part(ENG_PART_COMET, 76, 90, -1, 0);
+    eng_note_on_part(ENG_PART_COMET, 79, 90, -1, 0);   /* legato: the same voice */
+    blocks(4);
+    CHECK(eng_part_active(ENG_PART_PLANETS) == 4, "PLANETS: %u voices", eng_part_active(ENG_PART_PLANETS));
+    CHECK(eng_part_active(ENG_PART_MOON) == 1 && eng_part_active(ENG_PART_COMET) == 1, "MOON %u COMET %u",
+          eng_part_active(ENG_PART_MOON), eng_part_active(ENG_PART_COMET));
+    CHECK(eng_active() == 10, "all: %u", eng_active());
+    CHECK(eng_part_meter(ENG_PART_PLANETS) > 0.01f, "planets meter %.3f", eng_part_meter(ENG_PART_PLANETS));
+    blocks(400);                         /* the pad's slow swell (1.8 s) */
+    CHECK(eng_part_meter(ENG_PART_SUN) > 0.01f, "sun meter %.3f", eng_part_meter(ENG_PART_SUN));
+    eng_kill_part(ENG_PART_PLANETS);   /* the planets gone: SUN may borrow none (MOON, COMET hold theirs) ... */
+    blocks(40);
+    CHECK(eng_part_active(ENG_PART_PLANETS) == 0, "PLANETS killed: %u", eng_part_active(ENG_PART_PLANETS));
+    eng_note_on_part(ENG_PART_SUN, 80, 90, -1, 0);   /* ... 4 idle, 4 owed to PLANETS: no borrowing */
+    blocks(1);
+    CHECK(eng_part_active(ENG_PART_SUN) == 4, "SUN borrowed: %u", eng_part_active(ENG_PART_SUN));
+    eng_part_budget((const uint8_t[]){6, 2, 1, 1});
+    eng_note_on_part(ENG_PART_SUN, 82, 90, -1, 0);
+    eng_note_on_part(ENG_PART_SUN, 84, 90, -1, 0);
+    blocks(1);
+    CHECK(eng_part_active(ENG_PART_SUN) == 6, "SUN budget 6: %u", eng_part_active(ENG_PART_SUN));
+    eng_note_off_part(ENG_PART_SUN, -1);
+    eng_drum(ENG_DRUM_KICK, 120, 0);
+    blocks(3);
+    CHECK(eng_part_meter(ENG_PART_DRUMS) > 0.01f, "drum meter %.3f", eng_part_meter(ENG_PART_DRUMS));
+    eng_part_budget((const uint8_t[]){4, 4, 1, 1});
+    {                                    /* the single path: one sound, 10 voices, as before */
+        const ws_world_t *W = ws_world(0);
+        eng_params_t p = W->prm[0];
+        settle();
+        eng_set(&W->snd[0], &p, NB);
+        for (i = 0; i < 12; i++)
+            eng_note_on(40 + i * 3, 90, -1);
+        for (i = 0; i < 20; i++) {
+            eng_set(&W->snd[0], &p, NB);
+            memset(bl, 0, sizeof bl), memset(br, 0, sizeof br);
+            eng_voices(bl, br, 0, NB);
+            fail |= eng_out(bl, br, lr, NB, 8388607.0f);
+        }
+        CHECK(eng_active() == 10, "single path: %u voices", eng_active());
+        CHECK(lr[100] != 0, "single path silent");
+    }
+    printf(fail ? "logic: FAIL\n" : "logic: budgets, stealing, legato, meters, drums, single path ok\n");
+    return fail;
+}
+
 int main(int argc, char **argv)
 {
     int quick = argc > 1 && !strcmp(argv[1], "quick"), w, p, fail = 0, len;
     char path[256];
     cost_t cost;
     eng_init();
+    fail |= logic_tests();
     if (!quick)
         mkdir("/tmp/orrery-sound", 0755);
     printf("world     part     rms dBFS  peak   width  centroid  >6kHz\n");
@@ -439,8 +540,8 @@ int main(int argc, char **argv)
             int a = (int)(7 * 4 * beat), b = (int)(8 * 4 * beat);
             mf = measure(a, b);
         }
-        printf("%-9s MIX      %7.1f  %5.2f  %5.2f  %7.0f  %5.1f%%   limiter %.2f%%; flare bar: rms %.1f peak %.2f\n",
-               name, m.rms_db, m.peak, m.width, m.centroid, m.hi6k * 100.0, m.hot * 100.0, mf.rms_db, mf.peak);
+        printf("%-9s MIX      %7.1f  %5.2f  %5.2f  %7.0f  %5.1f%%   limiter %.0f samples; flare bar: rms %.1f peak %.2f\n",
+               name, m.rms_db, m.peak, m.width, m.centroid, m.hi6k * 100.0, m.hot * (double)len, mf.rms_db, mf.peak);
         if (!quick) {
             snprintf(path, sizeof path, "/tmp/orrery-sound/%d-%s.wav", w + 1, name);
             wav(path, len);
@@ -463,10 +564,24 @@ int main(int argc, char **argv)
         for (w = 0; w < WS_NWORLD; w++) {
             len = compose(w, 1);
             render(w, len, -1, 1.0f, 1.0f, &mc);
-            printf("  %-9s busiest (10 voices + drums, SPACE 100): %6.1f / %6.1f  = %.2f x v2's (8 voices)\n",
-                   ws_world((uint32_t)w)->name, crit(&mc), total(&mc), crit(&mc) / crit(&lc8));
+            printf("  %-9s busiest (drums, SPACE 100; %.1f voices on average): %6.1f / %6.1f  = %.2f x v2's (8)\n",
+                   ws_world((uint32_t)w)->name, mc.nact / mc.blocks, crit(&mc), total(&mc), crit(&mc) / crit(&lc8));
             if (crit(&mc) > worst)
                 worst = crit(&mc), worst_w = w;
+        }
+        {                                /* the worst case: every world with all 10 voices held */
+            double wc = 0;
+            int ww = 0;
+            for (w = 0; w < WS_NWORLD; w++) {
+                len = compose_worst(w);
+                render(w, len, -1, 1.0f, 1.0f, &mc);
+                printf("  %-9s worst (10 voices held, drums, riser, flare): %6.1f / %6.1f  = %.2f x v2's (10)\n",
+                       ws_world((uint32_t)w)->name, crit(&mc), total(&mc), crit(&mc) / crit(&lc10));
+                if (crit(&mc) > wc)
+                    wc = crit(&mc), ww = w;
+            }
+            printf("  worst case on the device, if v2's 60%% was 10 voices: %s %.0f%%; if 8: %.0f%%\n",
+                   ws_world((uint32_t)ww)->name, 60.0 * wc / crit(&lc10), 60.0 * wc / crit(&lc8));
         }
         printf("  estimate on the device (v2's busiest measured 60%%): %s %.0f%% (vs 8 voices), %.0f%% (vs 10)\n",
                ws_world((uint32_t)worst_w)->name, 60.0 * worst / crit(&lc8), 60.0 * worst / crit(&lc10));

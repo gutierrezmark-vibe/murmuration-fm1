@@ -92,6 +92,21 @@ static void budget(ws_world_t *w, uint8_t a, uint8_t b, uint8_t c, uint8_t d)
     w->budget[0] = a, w->budget[1] = b, w->budget[2] = c, w->budget[3] = d;
 }
 
+/* the balance, measured (tests/host/sound_test.sh: each part alone through the test piece): dB on each part's level,
+ * the voiced parts' in their sound's gain (so the part pages keep it), the drums' on their bus. Targets: pad about
+ * -23 dBFS RMS, plucks' peaks over the pad's, bass -21.5, lead -25 (it plays half the time), drums -21 (a groove)
+ * to -27 (ambient) */
+#define HEADROOM (-1.0f)                 /* dB on every part: the busiest bars' peaks clear of the limiter */
+static void trim(ws_world_t *w, float sun, float planets, float moon, float comet, float drums)
+{
+    sun += HEADROOM, planets += HEADROOM, moon += HEADROOM, comet += HEADROOM, drums += HEADROOM;
+    w->prm[0].gain *= fm_db2lin(sun);
+    w->prm[1].gain *= fm_db2lin(planets);
+    w->prm[2].gain *= fm_db2lin(moon);
+    w->prm[3].gain *= fm_db2lin(comet);
+    w->mix[ENG_PART_DRUMS].level *= fm_db2lin(drums);
+}
+
 /* ------------------------------------------------------------- worlds --- */
 enum { S, P, M, C };                     /* the parts, short */
 
@@ -135,6 +150,7 @@ static void nebula(ws_world_t *w)        /* weightless, Eno, shimmering. Lydian,
     budget(w, 4, 4, 1, 1);
     fx(w, 0.5f, 0.22f, 130.0f, 0.75f, 0.45f, 0.3f, 0.5f, 9.0f, 0.35f, 0.45f);
     kit(w, -2.0f, 1.2f, 0.3f, 0.2f, 0.6f);
+    trim(w, 0.0f, 6.0f, -5.6f, 2.8f, 0.0f);
 }
 
 static void pulsar(ws_world_t *w)        /* Berlin-school drive. Aeolian, 112 */
@@ -177,6 +193,7 @@ static void pulsar(ws_world_t *w)        /* Berlin-school drive. Aeolian, 112 */
     budget(w, 3, 5, 1, 1);
     fx(w, 0.25f, 0.4f, 90.0f, 0.75f, 0.5f, 0.3f, 0.35f, 4.5f, 0.5f, 0.15f);
     kit(w, 0.0f, 1.0f, 0.45f, 0.4f, 0.5f);
+    trim(w, 3.4f, 8.0f, 3.6f, 8.0f, -3.6f);
 }
 
 static void aurora(ws_world_t *w)        /* bright, joyful, Reich-like shimmer. Major / Mixolydian, 96 */
@@ -222,6 +239,7 @@ static void aurora(ws_world_t *w)        /* bright, joyful, Reich-like shimmer. 
     budget(w, 4, 4, 1, 1);
     fx(w, 0.45f, 0.35f, 110.0f, 0.5f, 0.35f, 0.25f, 0.4f, 5.0f, 0.3f, 0.25f);
     kit(w, 2.0f, 0.9f, 0.55f, 0.2f, 0.4f);
+    trim(w, -3.5f, -1.0f, -0.7f, 5.8f, 1.0f);
 }
 
 static void eclipse(ws_world_t *w)       /* cinematic, tense, beautiful. Phrygian / harmonic minor, 84 */
@@ -240,7 +258,7 @@ static void eclipse(ws_world_t *w)       /* cinematic, tense, beautiful. Phrygia
     p = &w->prm[P], *p = base();
     p->alg = 6;
     adsr(p, 0.002f, 1.0f, 0.0f, 0.7f);
-    filt(p, 8.3f, 0.3f, 3.2f, 0.0f, 0.3f, 0.0f, 0.5f, 0.5f);
+    filt(p, 8.0f, 0.3f, 2.6f, 0.0f, 0.3f, 0.0f, 0.5f, 0.4f);
     p->velo = 0.75f;
     /* MOON: deep: a sine and a filtered saw, legato, slow glide */
     snd4(&w->snd[M], op(1, 0, 0.75f, 0), op(1, 0, 0.25f, 8), OFF, OFF, 2, 0.08f);
@@ -263,6 +281,7 @@ static void eclipse(ws_world_t *w)       /* cinematic, tense, beautiful. Phrygia
     budget(w, 4, 4, 1, 1);
     fx(w, 0.35f, 0.25f, 120.0f, 1.0f, 0.4f, 0.22f, 0.5f, 7.0f, 0.45f, 0.2f);
     kit(w, -3.0f, 1.4f, 0.35f, 0.5f, 0.7f);
+    trim(w, 0.0f, 8.3f, -3.6f, 7.8f, -1.5f);
 }
 
 static void tides(ws_world_t *w)         /* warm groove. Dorian, 100 */
@@ -307,6 +326,7 @@ static void tides(ws_world_t *w)         /* warm groove. Dorian, 100 */
     budget(w, 4, 4, 1, 1);
     fx(w, 0.4f, 0.4f, 100.0f, 0.75f, 0.35f, 0.2f, 0.35f, 3.5f, 0.45f, 0.0f);
     kit(w, 0.0f, 1.0f, 0.4f, 0.3f, 0.4f);
+    trim(w, -2.0f, -1.0f, 4.4f, 3.1f, 0.0f);
 }
 
 static void solstice(ws_world_t *w)      /* slow golden chords. Major, plagal, 64 */
@@ -350,6 +370,7 @@ static void solstice(ws_world_t *w)      /* slow golden chords. Major, plagal, 6
     budget(w, 4, 4, 1, 1);
     fx(w, 0.4f, 0.2f, 120.0f, 1.0f, 0.35f, 0.2f, 0.55f, 10.0f, 0.4f, 0.5f);
     kit(w, -5.0f, 1.6f, 0.3f, 0.3f, 0.6f);
+    trim(w, -1.1f, -1.0f, -5.7f, 7.6f, -0.8f);
 }
 
 static void quasar(ws_world_t *w)        /* fast, sparkling. Whole-tone / augmented flares, 128 */
@@ -366,7 +387,7 @@ static void quasar(ws_world_t *w)        /* fast, sparkling. Whole-tone / augmen
     p = &w->prm[P], *p = base();
     p->alg = 6;
     adsr(p, 0.001f, 0.22f, 0.0f, 0.18f);
-    filt(p, 9.2f, 0.35f, 4.0f, 0.0f, 0.12f, 0.0f, 0.15f, 0.5f);
+    filt(p, 9.0f, 0.35f, 3.4f, 0.0f, 0.12f, 0.0f, 0.15f, 0.4f);
     p->velo = 0.8f;
     /* MOON: acid: one saw, a squelching resonant filter, slides */
     snd4(&w->snd[M], op(1, 0, 0.55f, 8), op(1, 2, 0.15f, 8), op(0.5f, 0, 0.2f, 0), OFF, 2, 0.06f);
@@ -389,6 +410,7 @@ static void quasar(ws_world_t *w)        /* fast, sparkling. Whole-tone / augmen
     budget(w, 3, 5, 1, 1);
     fx(w, 0.3f, 0.5f, 90.0f, 0.75f, 0.45f, 0.25f, 0.3f, 3.0f, 0.35f, 0.3f);
     kit(w, 1.0f, 0.9f, 0.6f, 0.45f, 0.6f);
+    trim(w, 2.9f, 9.7f, 4.1f, 8.8f, -4.1f);
 }
 
 static void void_(ws_world_t *w)         /* sparse, deep space. Minimal, quartal, 56 */
@@ -425,6 +447,7 @@ static void void_(ws_world_t *w)         /* sparse, deep space. Minimal, quartal
     budget(w, 4, 4, 1, 1);
     fx(w, 0.5f, 0.15f, 140.0f, 1.5f, 0.55f, 0.3f, 0.6f, 14.0f, 0.4f, 0.6f);
     kit(w, -4.0f, 1.5f, 0.25f, 0.3f, 0.8f);
+    trim(w, -0.5f, 4.0f, -6.9f, 4.7f, -2.0f);
 }
 
 static void build(void)
