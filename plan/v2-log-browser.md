@@ -1,0 +1,5 @@
+# v2 browser MVP: progress log (branch v2-browser, worktree /Users/mgworkm4/Documents/murm-wt/browser)
+
+One line per step, newest last. Spec: plan/v2-bounce.md ("The browser MVP"). Files: ui/v2/.
+
+- 2026-11-16 09:04 set up worktree from origin/v2-bounce; read the spec, v1 mockup and Mighty Arp's pages (SPEC.md). bounce.js not pushed yet on v2-engine. Next: synth.js (WebAudio, 8 voices, 8 presets), then the page.
