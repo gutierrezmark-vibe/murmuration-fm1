@@ -20,6 +20,7 @@ run() {
 }
 python3 tests/make_sounds_test.py > app/tests/sounds.txt   # every sound, from app.c's list
 run host-build sh build.sh --host
+run bounce-engine sh tests/host/bounce_test.sh   # the bounce engine alone (app/bounce)
 run basic $H app/tests/basic.txt $B/host
 run release $H app/tests/release.txt $B/host
 run recover $H app/tests/recover.txt $B/host
