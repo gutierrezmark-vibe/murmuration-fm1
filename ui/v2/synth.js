@@ -131,34 +131,34 @@
   var PRESETS = [
     sound('WARM PLUCK', 'soft saw pluck, round and woody', {
       detune: 0.25, sub: 0.22, cutoff: 360, reso: 0.18, envAmt: 3.6, keyTrack: 0.55, fdecay: 0.26, fsustain: 0.08, frelease: 0.35,
-      attack: 0.002, decay: 0.8, sustain: 0.18, release: 0.5, cMix: 0.3, dMix: 0.2, rMix: 0.3, rLen: 3.2, rDark: 0.55 }),
+      attack: 0.002, decay: 0.8, sustain: 0.18, release: 0.5, cMix: 0.3, dMix: 0.2, rMix: 0.3, rLen: 3.2, rDark: 0.55, level: 1.75 }),
     sound('SOFT SAW', 'gentle saw keys, a little vibrato', {
       detune: 0.45, attack: 0.02, decay: 1.2, sustain: 0.55, release: 0.8, cutoff: 1000, reso: 0.1, envAmt: 1.6,
-      fattack: 0.02, fdecay: 0.8, fsustain: 0.35, frelease: 0.8, lfoRate: 5, vibrato: 0.18, cMix: 0.45, rMix: 0.32 }),
+      fattack: 0.02, fdecay: 0.8, fsustain: 0.35, frelease: 0.8, lfoRate: 5, vibrato: 0.18, cMix: 0.45, rMix: 0.32, level: 1.75 }),
     sound('E.PIANO', 'warm electric piano with a soft bark', {
       wave: 'SINE', ratio: 1, tone: 0.2, strike: 0.5, bite: 0.07, detune: 0.1, velocity: 0.85, attack: 0.001, decay: 2.2,
       sustain: 0.22, release: 0.6, cutoff: 3200, reso: 0.05, envAmt: 1.2, keyTrack: 0.3, fdecay: 1.2, fsustain: 0.3,
-      lfoRate: 4.2, tremolo: 0.3, cMix: 0.22, dMix: 0.16, rMix: 0.26, rLen: 2.6, level: 1.15 }),
+      lfoRate: 4.2, tremolo: 0.3, cMix: 0.22, dMix: 0.16, rMix: 0.26, rLen: 2.6, level: 0.67 }),
     sound('KALIMBA', 'thumb-piano plink, woody, short', {
       wave: 'SINE', ratio: 4, tone: 0.04, strike: 0.42, bite: 0.025, detune: 0.05, velocity: 0.8, attack: 0.001, decay: 0.9,
       sustain: 0, release: 0.55, cutoff: 2600, reso: 0.08, envAmt: 1.5, keyTrack: 0.6, fdecay: 0.15, fsustain: 0.2,
-      cMix: 0.12, dMix: 0.18, rMix: 0.3, rLen: 2.8, rDark: 0.6, level: 1.25 }),
+      cMix: 0.12, dMix: 0.18, rMix: 0.3, rLen: 2.8, rDark: 0.6, level: 0.71 }),
     sound('ROUND BASS', 'deep, round mono bass', {
       voices: 'MONO', pitch: -1, detune: 0.1, sub: 0.6, cutoff: 220, reso: 0.25, envAmt: 2.2, keyTrack: 0.4,
       fdecay: 0.25, fsustain: 0.1, frelease: 0.2, attack: 0.002, decay: 0.5, sustain: 0.55, release: 0.16,
-      cMix: 0, dMix: 0.05, rMix: 0.1, rLen: 1.6, level: 1.35 }),
+      cMix: 0, dMix: 0.05, rMix: 0.1, rLen: 1.6, level: 1.1 }),
     sound('SLOW PAD', 'slow, wide pad with a shimmer', {
       detune: 0.6, sub: 0.15, attack: 0.35, decay: 2, sustain: 0.75, release: 2.8, cutoff: 650, reso: 0.12, envAmt: 1.6,
       fattack: 0.6, fdecay: 2.5, fsustain: 0.5, frelease: 2.5, lfoRate: 0.25, lfoShape: 'TRI', lfoFilter: 0.22,
-      cMix: 0.55, cRate: 0.3, cDepth: 0.55, dMix: 0.14, rMix: 0.5, rLen: 7, rShim: 0.25, level: 1.2 }),
+      cMix: 0.55, cRate: 0.3, cDepth: 0.55, dMix: 0.14, rMix: 0.5, rLen: 7, rShim: 0.25, level: 2.0 }),
     sound('SQUARE LEAD', 'hollow square lead, legato glide', {
       wave: 'SQUARE', pwm: 0.25, voices: 'LEGATO', glide: 0.06, lfoRate: 5.2, vibrato: 0.2, detune: 0.12, cutoff: 1700,
       reso: 0.3, envAmt: 1.5, fdecay: 0.4, fsustain: 0.5, attack: 0.005, decay: 0.4, sustain: 0.7, release: 0.25,
-      dMix: 0.3, dTime: '1/8D', rMix: 0.25, level: 0.85 }),
+      dMix: 0.3, dTime: '1/8D', rMix: 0.25, level: 1.52 }),
     sound('GLASSY PLUCK', 'clear, glassy pluck (short, not a bell)', {
       wave: 'TRI', ratio: 2, tone: 0.28, strike: 0.35, bite: 0.05, detune: 0.15, attack: 0.001, decay: 0.55, sustain: 0.05,
       release: 0.6, cutoff: 4200, reso: 0.1, envAmt: 1.2, keyTrack: 0.4, fdecay: 0.3, cMix: 0.3, dMix: 0.25,
-      dTime: '1/4', rMix: 0.38, rLen: 4.5, rShim: 0.18 })
+      dTime: '1/4', rMix: 0.38, rLen: 4.5, rShim: 0.18, level: 1.0 })
   ];
 
   /* ---- envelope: linear attack, exponential decay and release; scheduled ahead, its value known at any time ---- */
@@ -202,10 +202,11 @@
     var c = this.ctx = ctx, me = this;
     var gain = function (v) { var g = c.createGain(); g.gain.value = v; return g; };
     this.bus = gain(1);
+    var dcb = c.createBiquadFilter(); dcb.type = 'highpass'; dcb.frequency.value = 22; dcb.Q.value = 0.6;
     /* tremolo, stereo (left and right in opposite phase) */
     var trS = c.createChannelSplitter(2), trM = c.createChannelMerger(2);
     this.trL = gain(1); this.trR = gain(1);
-    this.bus.connect(trS); trS.connect(this.trL, 0); trS.connect(this.trR, 1);
+    this.bus.connect(dcb); dcb.connect(trS); trS.connect(this.trL, 0); trS.connect(this.trR, 1);
     this.trL.connect(trM, 0, 0); this.trR.connect(trM, 0, 1);
     /* the LFO */
     this.lfoOut = gain(1);
@@ -502,7 +503,7 @@
     v.fenv = new Env(t, p.fattack, p.fdecay, p.fsustain, p.frelease, famt, 0, tg); v.fenv.schedule(fe.offset, t);
     /* amp */
     var amp = v.amp = node(c.createGain()); amp.gain.value = 0;
-    v.env = new Env(t, p.attack, p.decay, p.sustain, p.release, lvl * 0.34 * p.level, 0, tg); v.env.schedule(amp.gain, t);
+    v.env = new Env(t, p.attack, p.decay, p.sustain, p.release, lvl * 0.5 * p.level, 0, tg); v.env.schedule(amp.gain, t);
     var pn = node(c.createStereoPanner()); pn.pan.value = pan * 0.6;
     mix.connect(f1); f1.connect(f2); f2.connect(amp); amp.connect(pn); pn.connect(this.bus);
     v.end = v.env.end();

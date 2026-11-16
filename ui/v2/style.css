@@ -36,7 +36,8 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .hgroup small{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--t3);font-weight:650}
 .hgroup .row{display:flex;align-items:center;gap:5px}
 .hgroup select{background:rgba(0,0,0,.28);border:1px solid var(--hair);border-radius:9px;padding:5px 8px;font-size:12.5px;font-weight:600;color:var(--t1);max-width:230px}
-.sound select{width:220px}
+.sound select{width:170px}
+.hgroup small i{font-style:normal;text-transform:none;letter-spacing:.02em;color:var(--t3);font-weight:500;margin-left:6px}
 .hgroup .val{font-family:var(--round);font-weight:600;font-size:13px;min-width:46px;text-align:center}
 .tempo output{font-family:var(--round);font-size:20px;font-weight:600;color:var(--gold);cursor:ns-resize;user-select:none;min-width:40px;text-align:right;outline:none;font-variant-numeric:tabular-nums}
 .tempo .unit{font-size:10px;color:var(--t3);letter-spacing:.12em}
@@ -113,7 +114,7 @@ main{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr
 
 /* key map */
 .keymap{position:relative;height:84px;margin:0 2px}
-.kb{position:absolute;display:flex;align-items:flex-end;justify-content:center;border-radius:0 0 6px 6px;cursor:pointer;user-select:none;transition:background .15s,box-shadow .15s}
+.kb{position:absolute;display:flex;align-items:flex-end;justify-content:center;border-radius:0 0 6px 6px;cursor:pointer;user-select:none}
 .kb b{font-family:var(--mono);font-size:10px;font-weight:700;padding-bottom:4px}
 .kb.white{top:0;height:84px;width:calc(100% / 16 - 2px);background:linear-gradient(#cfd6ee,#aab3d6);color:#1b2142}
 .kb.black{top:0;height:50px;width:calc(100% / 16 * .68);transform:translateX(-50%);background:linear-gradient(#262c52,#141832);color:#c9d2f5;z-index:2;border:1px solid rgba(170,190,255,.2)}
