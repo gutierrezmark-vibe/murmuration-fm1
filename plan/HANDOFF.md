@@ -1,15 +1,21 @@
 # Handoff prompt: paste this into a new chat
 
-> **16 Nov 2026: v2 REBUILD UNDER WAY (read this first).** Mark wasn't happy with v1 (cheap bells, no synth editing,
-> stiff notes). New direction: **Murmuration 2, bouncing notes** (Tombola / Bouncy Notes feel) on **Mighty Arp's synth
-> engine** (Nick Culbertson, MPL-2.0: ADSR, filter + env, LFO, FX pages). Spec: `plan/v2-bounce.md`.
-> v1 kept: tag `v1-flock`, backup `backups/v1-flock-before-v2.backup-20261116-085731.tgz`; `main` untouched.
-> Work branch `v2-bounce`; three helper branches, each in a worktree under `/Users/mgworkm4/Documents/murm-wt/`:
-> `v2-engine` (bounce physics, C + JS twin; log plan/v2-log-engine.md), `v2-fw` (Mighty Arp fork, BOUNCE mode,
-> screen, CI; log plan/v2-log-fw.md), `v2-browser` (ui/v2/index.html; log plan/v2-log-browser.md).
-> After a drop: read those logs on each branch (`git fetch && git log origin/<branch>`), resume each agent from its log,
-> then merge all three into `v2-bounce`. MVP preview: browser `ui/v2/index.html`; firmware = the `dev-v2-bounce`
-> (or `dev-v2-fw`) pre-release's murmur.fwsc copied into emulator/my-firmware/.
+> **16 Nov 2026: v2 MVP READY FOR MARK TO TEST (read this first).** Mark wasn't happy with v1 (cheap bells, no synth
+> editing, stiff notes). New direction: **Murmuration 2, bouncing notes** (Tombola / Bouncy Notes feel) on **Mighty Arp's
+> synth engine** (Nick Culbertson, MPL-2.0). Spec: `plan/v2-bounce.md`. v1 kept: tag `v1-flock`, backup
+> `backups/v1-flock-before-v2.backup-20261116-085731.tgz`; `main` untouched (still v1).
+> - All work merged on branch **`v2-bounce`** (the main folder is checked out on it). Helper branches v2-engine, v2-fw,
+>   v2-browser are finished (logs: plan/v2-log-*.md; worktrees in /Users/mgworkm4/Documents/murm-wt/).
+> - Firmware: firmware/ = Mighty Arp fork renamed Murmur (FM-1_6876, saves MUR2), boots in BOUNCE; bounce engine
+>   firmware/app/bounce/ (JS twin ui/v2/bounce.js). CI green (run 43902259098); build on pre-release `dev-v2-fw`
+>   (and `dev-v2-bounce`). CPU (emulator, GLOBAL page): defaults 18%, busiest 60%. Details: top of firmware/NOTES.md.
+>   Screenshots firmware/docs/img/v2-*.png. emulator/my-firmware/murmur.fwsc = the 15:59 build of 16 Nov.
+> - Browser: ui/v2/index.html (8 warm sounds, synth tabs, smoke test 31/31). v1's ui/mockup untouched.
+> - **Waiting on Mark:** does he like the direction? Plus: SCL/SEL is one button (next scale on the bounce screen,
+>   SOUND page elsewhere); HOME a 3rd time = sound list; hold SAVE 0.8 s = clear key balls; SAW PLUCK as default?
+> - Not done: per-note pan (Mighty Arp's engine has none), only Mighty Arp's 5 scales, per-wall note editing, more
+>   shapes, presets storing bounce settings, manual/README polish, browser settings memory. If Mark approves, merge
+>   v2-bounce into main (ask first).
 
 I'm Mark. We're building **Murmuration**, a generative "flocking notes" custom firmware for the M-VAVE FM-1 synth. Please pick up where the last session left off.
 
