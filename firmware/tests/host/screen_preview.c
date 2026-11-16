@@ -1,0 +1,262 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Mark Gutierrez */
+/* Murmuration 3's screen preview: app/orrery_screen.c compiled on the Mac (screen_shim.h stands in for the
+ * firmware's canvas), driven by a view, writing PNG frames to /tmp/orrery-frames/ (or argv[1]).
+ * The view: the REAL composer (app/orrery/orrery.c) when built with -DSCREEN_REAL_COMPOSER (screen_preview.sh does
+ * when it is there), else a scripted stand-in (screen_fake/). Prints each frame's cost (pixels blended, host time). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "screen_shim.h"
+#define ORR_SCREEN_STATS
+#include "../../app/orrery_screen.c"
+
+/* ---- PNG: stored (uncompressed) deflate blocks: no zlib needed */
+static uint32_t crc_t[256];
+static void crc_init(void)
+{
+    uint32_t n, k, c;
+    for (n = 0; n < 256; n++) {
+        for (c = n, k = 0; k < 8; k++)
+            c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        crc_t[n] = c;
+    }
+}
+static uint32_t crc(uint32_t c, const uint8_t *b, size_t n)
+{
+    while (n--)
+        c = crc_t[(c ^ *b++) & 255] ^ (c >> 8);
+    return c;
+}
+static void be32(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
+static void chunk(FILE *f, const char *type, const uint8_t *d, uint32_t n)
+{
+    uint8_t h[8];
+    uint32_t c;
+    be32(h, n);
+    memcpy(h + 4, type, 4);
+    fwrite(h, 1, 8, f);
+    if (n)
+        fwrite(d, 1, n, f);
+    c = crc(0xFFFFFFFFu, (const uint8_t *)type, 4);
+    c = crc(c, d, n) ^ 0xFFFFFFFFu;
+    be32(h, c);
+    fwrite(h, 1, 4, f);
+}
+static void write_png(const char *path, const uint16_t *fb, int scale)
+{
+    int W = 240 * scale, H = 240 * scale, x, y;
+    size_t raw_n = (size_t)H * (1 + W * 3), z_n = raw_n + raw_n / 65535 * 5 + 5 + 6, i, o = 0;
+    uint8_t *raw = malloc(raw_n), *z = malloc(z_n), ihdr[13];
+    uint32_t a = 1, b = 0;
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        perror(path);
+        exit(1);
+    }
+    for (y = 0; y < H; y++) {
+        uint8_t *r = raw + (size_t)y * (1 + W * 3);
+        r[0] = 0;
+        for (x = 0; x < W; x++) {
+            uint16_t c = fb[(y / scale) * 240 + x / scale];
+            uint32_t R = c >> 11, G = (c >> 5) & 63, B = c & 31;
+            r[1 + x * 3] = (uint8_t)(R << 3 | R >> 2);
+            r[2 + x * 3] = (uint8_t)(G << 2 | G >> 4);
+            r[3 + x * 3] = (uint8_t)(B << 3 | B >> 2);
+        }
+    }
+    z[o++] = 0x78;
+    z[o++] = 0x01;
+    for (i = 0; i < raw_n;) {
+        size_t n = raw_n - i > 65535 ? 65535 : raw_n - i;
+        z[o++] = i + n == raw_n;
+        z[o++] = n & 255;
+        z[o++] = n >> 8;
+        z[o++] = ~n & 255;
+        z[o++] = (~n >> 8) & 255;
+        memcpy(z + o, raw + i, n);
+        o += n;
+        i += n;
+    }
+    for (i = 0; i < raw_n; i++) {
+        a = (a + raw[i]) % 65521;
+        b = (b + a) % 65521;
+    }
+    be32(z + o, b << 16 | a);
+    o += 4;
+    fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
+    be32(ihdr, W);
+    be32(ihdr + 4, H);
+    ihdr[8] = 8, ihdr[9] = 2, ihdr[10] = 0, ihdr[11] = 0, ihdr[12] = 0;
+    chunk(f, "IHDR", ihdr, 13);
+    chunk(f, "IDAT", z, (uint32_t)o);
+    chunk(f, "IEND", NULL, 0);
+    fclose(f);
+    free(raw);
+    free(z);
+}
+
+/* ---- the scripted view (until the composer's lands) */
+typedef struct {
+    const char *name;
+    uint8_t world, nplanets, comet;
+    float tension, flare, at_s;          /* at_s: the moment */
+    const char *chord, *section;
+    uint8_t knobs, part, card;           /* card: 0 none, 1 part, 2 world, 3 align */
+    uint32_t card_ms;
+} scene_t;
+
+static const float PERIOD[5] = {7.0f, 11.0f, 16.5f, 24.0f, 33.0f};   /* seconds a turn */
+static const uint8_t NBEADS[5] = {3, 4, 5, 7, 2};
+
+static void fake_view(orr_view_t *v, const scene_t *sc, float t)
+{
+    uint32_t k, j;
+    memset(v, 0, sizeof *v);
+    for (k = 0; k < sc->nplanets && k < 5u; k++) {
+        orr_planet_view_t *p = &v->planet[k];
+        float align = sc->tension;      /* the planets drawn toward one angle as the tension rises */
+        float ph = FM_TWO_PI * (t / PERIOD[k] + 0.37f * (float)k * (float)k);
+        float target = 0.6f + 0.02f * t;
+        ph = ph + (target - ph) * 0.0f;
+        if (align > 0.0f) {
+            float d = fmodf(ph - target, FM_TWO_PI);
+            if (d > FM_PI) d -= FM_TWO_PI;
+            if (d < -FM_PI) d += FM_TWO_PI;
+            ph = target + d * (1.0f - align);
+        }
+        p->active = 1;
+        p->radius = (float)k / 4.0f * 0.95f + 0.05f;
+        p->ecc = 0.04f + 0.03f * (float)k;
+        p->tilt = 0.03f * (float)(k % 3);
+        p->phase = ph;
+        p->size = k == 3 ? 1.0f : k == 1 ? 0.6f : 0.3f + 0.1f * (float)k;
+        p->colour = (uint8_t)k;
+        p->nbeads = NBEADS[k];
+        for (j = 0; j < p->nbeads; j++) {
+            float b = FM_TWO_PI * (float)j / (float)p->nbeads + 0.3f;
+            float since = fmodf(ph - b + 4.0f * FM_TWO_PI, FM_TWO_PI);   /* radians since it passed */
+            p->bead[j] = b;
+            p->bead_glow[j] = since < 0.9f ? expf(-since * 4.0f) : 0.0f;
+            if (since < 0.25f)
+                p->glow = fmaxf(p->glow, 1.0f - since * 4.0f);
+        }
+    }
+    v->sun_glow = 0.5f + 0.5f * sinf(t * 0.7f);
+    v->sun_corona = 0.4f + 0.3f * sinf(t * 0.31f) + 0.3f * sc->tension;
+    v->moon_phase = FM_TWO_PI * t / 3.0f;
+    v->moon_radius = 0.5f;
+    v->moon_glow = 0.3f;
+    if (sc->comet) {
+        float ct = t * 0.09f;
+        v->comet_active = 1;
+        v->tail_n = ORR_TAIL_N;
+        for (j = 0; j <= ORR_TAIL_N; j++) {
+            float u = ct - 0.012f * (float)j;
+            float x = 1.15f * cosf(u * FM_TWO_PI) - 0.25f, y = 0.55f * sinf(u * FM_TWO_PI) + 0.2f;
+            if (j == 0) {
+                v->comet_x = x;
+                v->comet_y = y;
+            } else {
+                v->tail_x[j - 1] = x;
+                v->tail_y[j - 1] = y;
+            }
+        }
+        v->comet_glow = 0.8f;
+    }
+    v->tension = sc->tension;
+    v->flare = sc->flare;
+    v->beat_phase = fmodf(t * 1.6f, 1.0f);
+    v->beat = (uint8_t)((int)(t * 1.6f) & 3);
+    v->world = sc->world;
+    snprintf(v->chord, sizeof v->chord, "%s", sc->chord);
+    v->section = sc->section;
+    v->world_name = OS_WORLD_NAME[sc->world & 7];
+}
+
+static void fill_in(orr_screen_in_t *in, const scene_t *sc, uint32_t now)
+{
+    static const char *const KN[4] = {"ENERGY", "TENSION", "MOTION", "SPACE"};
+    static const char *const KV[4] = {"72%", "40%", "55%", "64%"};
+    static const int16_t KF[4] = {173, 96, 132, 154};
+    uint32_t i;
+    memset(in, 0, sizeof *in);
+    in->now = now;
+    in->show_knobs = sc->knobs;
+    for (i = 0; i < 4; i++) {
+        in->knob[i].name = KN[i];
+        snprintf(in->knob[i].value, sizeof in->knob[i].value, "%s", KV[i]);
+        in->knob[i].frac = KF[i];
+        in->knob[i].lit = i == 1;
+    }
+    in->part = sc->part;
+    in->part_ms = sc->card == 1 ? sc->card_ms : ORR_NEVER;
+    in->world_ms = sc->card == 2 ? sc->card_ms : ORR_NEVER;
+    in->align_ms = sc->card == 3 ? sc->card_ms : ORR_NEVER;
+}
+
+static const scene_t SCENES[] = {
+    {"calm", 0, 2, 0, 0.0f, 0.0f, 20.0f, "Cmaj7", "SPARSE", 0, 0, 0, 0},
+    {"busy", 1, 5, 1, 0.15f, 0.0f, 41.3f, "Am9", "PEAK", 0, 0, 0, 0},
+    {"buildup", 0, 5, 1, 0.75f, 0.0f, 63.0f, "Fmaj7", "BUILDING", 0, 0, 0, 0},
+    {"aligned", 0, 5, 0, 0.97f, 0.0f, 64.0f, "Gsus4", "BUILDING", 0, 0, 0, 0},
+    {"flare", 0, 5, 1, 0.3f, 1.0f, 65.0f, "Ebmaj7", "PEAK", 0, 0, 0, 0},
+    {"flare-fade", 0, 5, 1, 0.1f, 0.45f, 66.0f, "Ebmaj7", "PEAK", 0, 0, 0, 0},
+    {"world1", 0, 4, 1, 0.1f, 0.0f, 30.0f, "D6/9", "DRIFT", 0, 0, 0, 0},
+    {"world2", 1, 4, 1, 0.1f, 0.0f, 30.0f, "Em", "PULSE", 0, 0, 0, 0},
+    {"world3", 2, 4, 1, 0.1f, 0.0f, 30.0f, "G/B", "BUILDING", 0, 0, 0, 0},
+    {"world4", 3, 4, 1, 0.1f, 0.0f, 30.0f, "Fm(add9)", "BREAKDOWN", 0, 0, 0, 0},
+    {"world5", 4, 4, 1, 0.1f, 0.0f, 30.0f, "Dm7", "GROOVE", 0, 0, 0, 0},
+    {"world6", 5, 4, 1, 0.1f, 0.0f, 30.0f, "Fadd9", "SPARSE", 0, 0, 0, 0},
+    {"world7", 6, 4, 1, 0.1f, 0.0f, 30.0f, "C+", "PEAK", 0, 0, 0, 0},
+    {"world8", 7, 4, 1, 0.1f, 0.0f, 30.0f, "A5", "SPARSE", 0, 0, 0, 0},
+    {"knobs", 0, 4, 1, 0.2f, 0.0f, 50.0f, "Bbmaj9", "BUILDING", 1, 0, 0, 0},
+    {"part-planets", 0, 4, 1, 0.1f, 0.0f, 50.0f, "Bbmaj9", "BUILDING", 0, 1, 1, 600},
+    {"part-sun", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 1, 600},
+    {"world-card", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 2, 900},
+    {"align", 0, 5, 1, 0.3f, 0.0f, 70.0f, "C#m7", "BUILDING", 0, 0, 3, 700},
+};
+
+int main(int argc, char **argv)
+{
+    const char *dir = argc > 1 ? argv[1] : "/tmp/orrery-frames";
+    const char *only = argc > 2 ? argv[2] : NULL;
+    size_t s;
+    char path[512];
+    crc_init();
+    mkdir(dir, 0755);
+    theme();
+    knobs_init();
+    orr_screen_init();
+    for (s = 0; s < sizeof SCENES / sizeof SCENES[0]; s++) {
+        const scene_t *sc = &SCENES[s];
+        orr_view_t v;
+        orr_screen_in_t in;
+        uint32_t f, t0 = (uint32_t)(sc->at_s * 1000.0f);
+        clock_t c0;
+        double us;
+        if (only && strcmp(only, sc->name))
+            continue;
+        memset(&orsc, 0, sizeof orsc);
+        for (f = 0; f < 40; f++) {           /* settle: 40 frames before the moment (the sky's crossfade) */
+            uint32_t now = t0 - (39 - f) * 33u;
+            fake_view(&v, sc, (float)now * 0.001f);
+            fill_in(&in, sc, now);
+            if (f == 39) {
+                shim_blits = shim_blit_px = 0;
+                os_stat_px = 0;
+            }
+            c0 = clock();
+            orr_screen_draw(&v, &in);
+            us = (double)(clock() - c0) * 1e6 / CLOCKS_PER_SEC;
+        }
+        snprintf(path, sizeof path, "%s/%s.png", dir, sc->name);
+        write_png(path, shim_fb, 1);
+        snprintf(path, sizeof path, "%s/%s@2x.png", dir, sc->name);
+        write_png(path, shim_fb, 2);
+        printf("%-14s blended/added px %6u  sent %u px in %u blits  host %.0f us\n", sc->name, os_stat_px,
+               shim_blit_px, shim_blits, us);
+    }
+    return 0;
+}
