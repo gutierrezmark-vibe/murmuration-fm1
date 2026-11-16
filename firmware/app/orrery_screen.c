@@ -74,7 +74,8 @@ static uint8_t os_glut[256];             /* glow falloff by distance^2 (0 centre
 static uint8_t os_sqrt_t[257];           /* sqrt(1 - i/256) x 255: a sphere's depth */
 static uint8_t os_neb[OS_NEB * OS_NEB];
 static int8_t os_hv[240], os_vg[240];    /* the sky's vignette across, and its gradient down */
-static uint16_t os_ramp[64];             /* the sky's colours, swapped for the canvas */
+#define OS_RAMP_PAD 12                   /* the ramp's 64 colours, padded so the sky's sums never index past it */
+static uint16_t os_ramp[64 + 2 * OS_RAMP_PAD];   /* the sky's colours, swapped for the canvas */
 static int32_t os_by, os_bh;             /* the band being drawn: its first screen row, its rows */
 static uint16_t *os_fb;                  /* and its pixels (a half of the canvas) */
 static const uint8_t OS_BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
@@ -144,6 +145,16 @@ static os_rgb_t os_mix(os_rgb_t a, os_rgb_t b, float t)
     o.r = (uint8_t)((float)a.r + ((float)b.r - (float)a.r) * t);
     o.g = (uint8_t)((float)a.g + ((float)b.g - (float)a.g) * t);
     o.b = (uint8_t)((float)a.b + ((float)b.b - (float)a.b) * t);
+    return o;
+}
+
+static os_rgb_t os_mixi(os_rgb_t a, os_rgb_t b, int32_t t)   /* integer: t of 256 (clamped) */
+{
+    os_rgb_t o;
+    t = t < 0 ? 0 : t > 256 ? 256 : t;
+    o.r = (uint8_t)(a.r + (((b.r - a.r) * t) >> 8));
+    o.g = (uint8_t)(a.g + (((b.g - a.g) * t) >> 8));
+    o.b = (uint8_t)(a.b + (((b.b - a.b) * t) >> 8));
     return o;
 }
 
@@ -537,29 +548,31 @@ static void os_sky_ramp(void)            /* 64 colours: ground .. low .. mid .. 
             c.b = (uint8_t)(orsc.sky[k][2] + (orsc.sky[k + 1][2] - orsc.sky[k][2]) * t);
         }
         c = os_mix(c, tint, wash * (0.30f + 0.70f * (float)i / 63.0f));
-        os_ramp[i] = swap16(os_565(c));
+        os_ramp[i + OS_RAMP_PAD] = swap16(os_565(c));
+    }
+    for (i = 0; i < OS_RAMP_PAD; i++) {
+        os_ramp[i] = os_ramp[OS_RAMP_PAD];
+        os_ramp[64 + OS_RAMP_PAD + i] = os_ramp[63 + OS_RAMP_PAD];
     }
 }
 
-static void os_sky(void)                 /* the band's every pixel: the nebula over the ground */
+static void os_sky(void)                 /* the band's every pixel: the nebula over the ground (integer only) */
 {
-    int32_t y, x, cx;
-    int32_t off = (int32_t)(orsc.t * 0.10f * 256.0f) & ((256 << 8) - 1);   /* drifting left, 1 px in 10 s */
-    int32_t row[OS_NEB + 1];
+    int32_t y, x, cx, ox = (int32_t)(orsc.t * 0.10f) & 255;   /* drifting left, 1 px in 10 s */
+    int32_t row[OS_NEB + 1], dr[OS_NEB];
     for (y = os_by; y < os_by + os_bh; y++) {
-        int32_t cy = y >> 2, ty = (y & 3) << 6;
+        int32_t cy = y >> 2, ty = (y & 3) << 6, vg = os_vg[y] + 4 * OS_RAMP_PAD;
         const uint8_t *m0 = &os_neb[(cy & (OS_NEB - 1)) * OS_NEB], *m1 = &os_neb[((cy + 1) & (OS_NEB - 1)) * OS_NEB];
-        uint16_t *p = &os_fb[(uint32_t)(y - os_by) * 240u];
-        int32_t vg = os_vg[y];
         const uint8_t *by = &OS_BAYER[(y & 3) << 2];
+        uint16_t *p = &os_fb[(uint32_t)(y - os_by) * 240u];
         for (cx = 0; cx < OS_NEB; cx++)
             row[cx] = (m0[cx] * (256 - ty) + m1[cx] * ty) >> 8;
         row[OS_NEB] = row[0];
-        for (x = 0; x < 240; x++) {
-            int32_t X = (x << 8) + off, c = (X >> 10) & (OS_NEB - 1), t = (X >> 2) & 255;
-            int32_t v = row[c] + (((row[c + 1] - row[c]) * t) >> 8) + os_hv[x] + vg;
-            v = (v + (by[x & 3] >> 2)) >> 2;
-            p[x] = os_ramp[v < 0 ? 0 : v > 63 ? 63 : v];
+        for (cx = 0; cx < OS_NEB; cx++)
+            dr[cx] = row[cx + 1] - row[cx];
+        for (x = 0; x < 240; x++) {      /* (the ramp padded both ends: no clamp) */
+            int32_t X = x + ox, c = (X >> 2) & (OS_NEB - 1);
+            p[x] = os_ramp[(row[c] + ((dr[c] * (X & 3)) >> 2) + os_hv[x] + vg + (by[x & 3] >> 2)) >> 2];
         }
     }
 }
@@ -610,6 +623,7 @@ static void os_sphere(float cx, float cy, float R, os_rgb_t hue, float lx, float
     uint32_t rq = (uint32_t)(R * 256.0f);
     float ll = fm_sqrtf(lx * lx + ly * ly + lz * lz);
     os_rgb_t day = os_mix(hue, OS_PALE, 0.12f + 0.5f * glow), dark = os_mix((os_rgb_t){6, 8, 24}, hue, 0.30f + 0.3f * glow);
+    os_rgb_t rim_lit = os_mix(hue, OS_PALE, 0.3f);
     if (ll < 1e-3f)
         ll = 1.0f;
     ilx = (int32_t)(lx / ll * 256.0f);
@@ -639,11 +653,11 @@ static void os_sphere(float cx, float cy, float R, os_rgb_t hue, float lx, float
             sh = (dot + 70) * 256 / 326;                  /* wrapped: a soft terminator */
             if (sh < 0)
                 sh = 0;
-            c = os_mix(dark, day, (float)sh / 256.0f);
+            c = os_mixi(dark, day, sh);
             if (dot > 200)                               /* a highlight where the sun hits square on */
-                c = os_mix(c, OS_PALE, (float)(dot - 200) / 90.0f);
+                c = os_mixi(c, OS_PALE, (dot - 200) * 3);
             if (rr > 42000)                              /* the atmosphere's rim, brighter on the lit side */
-                c = os_mix(c, os_mix(hue, OS_PALE, dot > 0 ? 0.3f : 0.0f), (float)(rr - 42000) / (dot > -80 ? 26000.0f : 60000.0f));
+                c = os_mixi(c, dot > 0 ? rim_lit : hue, (rr - 42000) >> (dot > -80 ? 7 : 8));
             os_blend(x, y, os_565(c), (uint32_t)cov);
         }
 }
@@ -817,7 +831,7 @@ static void os_disc(float cx, float cy, float R, os_rgb_t core, os_rgb_t edge)  
             cov = d2 <= r2 - edge_w * 2 ? 256 : (r2 + edge_w * 2 - d2) * 64 / edge_w;
             {
                 uint32_t t = d2 >= r2 ? 255u : (uint32_t)(d2 * 255 / r2);
-                os_blend(x, y, os_565(os_mix(core, edge, (float)(t * t) / 65025.0f)), (uint32_t)(cov > 256 ? 256 : cov));
+                os_blend(x, y, os_565(os_mixi(core, edge, (int32_t)(t * t >> 8))), (uint32_t)(cov > 256 ? 256 : cov));
             }
         }
 }
@@ -910,12 +924,14 @@ static void os_signature_sky(const os_world_t *w, uint32_t style)   /* behind th
             int32_t yb = (int32_t)base, y0 = yb - 70, y1 = yb + 8;
             if (inten < 0.03f || y1 < os_by || y0 >= os_by + os_bh)
                 continue;
-            for (y = y0 < os_by ? os_by : y0; y <= y1 && y < os_by + os_bh; y++) {
-                float u = y <= yb ? (float)(y - y0) / 70.0f : 1.0f - (float)(y - yb) / 8.0f;
-                uint32_t a = (uint32_t)(inten * u * u * 170.0f);
-                os_rgb_t c = y > yb - 6 ? os_mix(w->accent, (os_rgb_t){220, 255, 236}, 0.5f)
-                                        : os_mix((os_rgb_t){150, 70, 220}, w->accent, u * 1.3f);
-                os_add(x, y, c, a);
+            {                                    /* (per pixel: integer) */
+                int32_t ia = (int32_t)(inten * 170.0f);
+                os_rgb_t hem = os_mix(w->accent, (os_rgb_t){220, 255, 236}, 0.5f), top = {150, 70, 220};
+                for (y = y0 < os_by ? os_by : y0; y <= y1 && y < os_by + os_bh; y++) {
+                    int32_t u = y <= yb ? (y - y0) * 256 / 70 : 256 - (y - yb) * 32;   /* of 256 */
+                    os_add(x, y, y > yb - 6 ? hem : os_mixi(top, w->accent, u * 333 >> 8),
+                           (uint32_t)((ia * ((u * u) >> 8)) >> 8));
+                }
             }
         }
     } else if (style == SUN_TIDES) {     /* TIDES: slow ripples out across the orbital plane */
@@ -991,7 +1007,7 @@ static void os_flare(const os_world_t *w)   /* the FLARE: bloom, lens streak, ra
     os_rgb_t warm = os_mix(w->edge, OS_GOLD, 0.5f);
     if (f < 0.01f)
         return;
-    os_glow(cx, cy, 50.0f + 150.0f * f, warm, (uint32_t)(150.0f * f));          /* the bloom, in the sun's colour */
+    os_glow(cx, cy, 45.0f + 85.0f * f, warm, (uint32_t)(190.0f * f));          /* the bloom, in the sun's colour */
     os_glow(cx, cy, 20.0f + 40.0f * f, (os_rgb_t){255, 236, 200}, (uint32_t)(330.0f * f2));
     os_glow(cx, cy, 8.0f + 10.0f * f, (os_rgb_t){255, 255, 255}, (uint32_t)(600.0f * f));
     for (k = 0; k < 3u; k++) {           /* the anamorphic streak: a thin horizontal line through the sun */
