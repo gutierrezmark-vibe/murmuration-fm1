@@ -58,7 +58,7 @@
     c.textAlign = 'center'; c.textBaseline = 'alphabetic';
     ENCS.forEach(function (e, i) {
       c.fillStyle = '#c9c6bd'; c.font = '600 15px -apple-system,sans-serif'; c.fillText(e[0], e[1], e[2] - e[3] - 30);
-      c.fillStyle = '#f0d9a8'; c.font = '700 13px -apple-system,sans-serif'; c.fillText(st.enc[i].name, e[1], e[2] - e[3] - 12);
+      c.fillStyle = '#f0d9a8'; c.font = '700 ' + (st.enc[i].name.length > 8 && i >= 3 ? 10.5 : 13) + 'px -apple-system,sans-serif'; c.fillText(st.enc[i].name, e[1], e[2] - e[3] - 12);
       knobBody(c, e[1], e[2], e[3]);
     });
     c.fillStyle = '#c9c6bd'; c.font = '600 15px -apple-system,sans-serif'; c.fillText('MASTER', POT[0], POT[1] - POT[2] - 14);

@@ -69,7 +69,7 @@
   function loadSound(i) {
     syn.loadPreset(i);
     Synth.ORDER.forEach(function (k) { CT['s:' + k].def = Synth.toNorm(k, syn.p[k]); });
-    $('sound').value = String(syn.preset); dirty = true;
+    $('sound').value = String(syn.preset); $('soundAbout').textContent = Synth.PRESETS[syn.preset].about; dirty = true;
   }
   /* turn a control by d (1 = the whole range); discrete ones step after a little travel */
   function turn(c, d) {
@@ -133,7 +133,7 @@
   /* ---------------- build the page ---------------- */
   /* header */
   var sel = $('sound');
-  Synth.PRESETS.forEach(function (p, i) { var o = el('option', null, p.name + ' — ' + p.about); o.value = String(i); sel.appendChild(o); });
+  Synth.PRESETS.forEach(function (p, i) { var o = el('option', null, p.name); o.value = String(i); o.title = p.about; sel.appendChild(o); });
   sel.addEventListener('change', function () { wake(); loadSound(+sel.value); sel.blur(); });
   $('soundPrev').onclick = function () { wake(); loadSound(syn.preset - 1); };
   $('soundNext').onclick = function () { wake(); loadSound(syn.preset + 1); };
