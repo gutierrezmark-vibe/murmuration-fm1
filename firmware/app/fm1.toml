@@ -18,5 +18,5 @@ credits = "Sound engine and synth pages from Mighty Arp by Nick Culbertson (Moby
 title = "Murmuration"
 author = "Mark Gutierrez"
 description = "Murmuration 2: bouncing notes. Balls bounce inside a slowly spinning shape in a night sky; every wall is a note of the scale, and a ball hitting it plays that note, louder and brighter the harder it hits. Gravity, spin, bounce and wind keep the rhythm tumbling; a key drops in a ball that sings its own note. A 4-op FM / subtractive synth (from Mighty Arp) with pages for its envelopes, filter, LFO and effects, plus Mighty Arp's arp, sequencer and keys modes."
-tags = ["synth", "fm", "generative", "physics"]
+tags = ["synth", "fm", "generative", "ambient", "sequencer"]
 screenshot = "docs/img/v2-bounce.png"   # for the hubs' cards: square, 240 x 240

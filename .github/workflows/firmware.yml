@@ -68,8 +68,8 @@ jobs:
           set -euo pipefail
           pkg="$(sed -n 's/^name *= *"\([^"]*\)".*/\1/p' app/fm1.toml | tr 'A-Z' 'a-z')"   # fm1.toml's name, lower case
           echo "package: $pkg"
+          mkdir -p ../out                                       # (so the later steps find it even if the build fails)
           ./build.sh
-          mkdir -p ../out
           cp "app/build/$pkg.fwsc" "app/build/$pkg.bin" ../out/
           [ -f app/build/firmware.json ] && cp app/build/firmware.json ../out/ || true
           cp app/splash.h app/build/splash.png ../out/          # the boot screen as built (made by tools/make_splash.py)

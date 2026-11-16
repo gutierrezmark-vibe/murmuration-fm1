@@ -2208,19 +2208,19 @@ void app_init(void)
 }
 
 /* --------------------------------------------------------------------- UI --- */
-/* the colours: synthwave. A black ground (the FM-1's screen reads best on it), cyan labels, hot pink values and new
- * notes, electric purple for the rest */
-#define C_BG C_BLACK
-#define C_GHOST RGB(84, 62, 136)
-#define C_NOW RGB(255, 226, 0)              /* yellow: what is happening this moment (the note just played, the knob being
-                                             * turned, the operator OP edits): cyan, magenta, yellow, CMYK */
+/* the colours: Murmuration's night sky (in Mighty Arp's synthwave's place, the same roles). A deep navy ground, pale
+ * sky-blue labels, warm gold values and "now", soft violet for dim things */
+#define C_BG RGB(6, 10, 28)                 /* deep navy */
+#define C_GHOST RGB(64, 58, 112)            /* the faintest violet: the steps the chance skipped */
+#define C_NOW RGB(255, 232, 150)            /* pale bright gold: what is happening this moment (the note just played, the
+                                             * knob being turned, the operator OP edits) */
 static void theme(void)
 {
-    pal[0] = RGB(50, 32, 82);            /* C_LINE: rules, the knobs' tracks */
-    pal[1] = RGB(104, 78, 156);          /* C_DIM: inactive, units */
-    pal[2] = RGB(110, 225, 255);         /* C_GRAY: labels and the held notes, cyan */
-    pal[3] = RGB(178, 96, 255);          /* C_AMB: the sound, the tempo, notes as they age: electric purple */
-    pal[4] = RGB(255, 46, 151);          /* C_HI: values, the knobs, new notes: hot pink */
+    pal[0] = RGB(32, 42, 82);            /* C_LINE: rules, the knobs' tracks: navy slate */
+    pal[1] = RGB(116, 102, 168);         /* C_DIM: inactive, units: soft violet */
+    pal[2] = RGB(150, 205, 255);         /* C_GRAY: labels and the held notes: pale sky blue */
+    pal[3] = RGB(176, 158, 232);         /* C_AMB: the sound, the tempo, notes as they age: lavender */
+    pal[4] = RGB(255, 190, 84);          /* C_HI: values, the knobs, new notes: warm gold */
 }
 
 static struct {
@@ -3241,8 +3241,8 @@ static uint16_t mix565(uint16_t a, uint16_t b, uint32_t t)   /* a to b, t of 256
 
 /* frac: how far it is turned, 0..240. Inside the ring (with_cap: the pages; HOME's small ones are rings alone), the
  * knob itself: a dark cap with a rim, and its pointer from the centre out to the edge, at the value's angle */
-#define KN_CAP RGB(36, 26, 62)
-#define KN_RIM RGB(76, 60, 118)
+#define KN_CAP RGB(18, 26, 56)                /* night sky: a dark navy cap, a slate rim */
+#define KN_RIM RGB(52, 66, 114)
 static void knob_draw(const knob_map_t *m, int32_t cx, int32_t cy, int32_t frac, uint16_t c, int with_cap)
 {
     int32_t x, y, h = m->n / 2;
