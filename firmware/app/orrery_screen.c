@@ -572,10 +572,17 @@ static void os_sky(void)                 /* the band's every pixel: the nebula o
         row[OS_NEB] = row[0];
         for (cx = 0; cx < OS_NEB; cx++)
             dr[cx] = row[cx + 1] - row[cx];
+#ifdef ORR_SCREEN_PLAIN_SKY              /* (a cheaper sky, if ever needed: the gradient alone, no nebula) */
+        (void)dr;
+        (void)ox;
+        for (x = 0; x < 240; x++)
+            p[x] = os_ramp[(24 + os_hv[x] + vg + (by[x & 3] >> 2)) >> 2];
+#else
         for (x = 0; x < 240; x++) {      /* (the ramp padded both ends: no clamp) */
             int32_t X = x + ox, c = (X >> 2) & (OS_NEB - 1);
             p[x] = os_ramp[(row[c] + ((dr[c] * (X & 3)) >> 2) + os_hv[x] + vg + (by[x & 3] >> 2)) >> 2];
         }
+#endif
     }
 }
 

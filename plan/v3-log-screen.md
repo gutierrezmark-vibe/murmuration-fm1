@@ -47,3 +47,4 @@ static void orr_draw(uint32_t now)
 Words for the screen reader: orr_screen_part_name(part) gives "SUN", "PLANETS", "MOON", "COMET", "DRUMS".
 - 2026-11-16 13:43 paler moon with its own faint orbit. First previews in firmware/docs/img/v3-preview-*.png (from the scripted stand-in view; to be redone from the real composer when it lands).
 - 2026-11-16 13:44 a golden ring rolls out from the sun on every chord change (1.8 s); a shooting star now and then (0.65 s, about every 9 s). Preview scene chord-change.
+- 2026-11-16 13:44 ORR_SCREEN_PLAIN_SKY (compile flag): the sky's gradient without the nebula, a fallback if the emulator shows the screen too costly.
