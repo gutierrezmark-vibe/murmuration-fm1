@@ -3,7 +3,7 @@
 /* Murmuration 3's screen preview: app/orrery_screen.c compiled on the Mac (screen_shim.h stands in for the
  * firmware's canvas), driven by a view, writing PNG frames to /tmp/orrery-frames/ (or argv[1]).
  * The view: the REAL composer (app/orrery/orrery.c) when built with -DSCREEN_REAL_COMPOSER (screen_preview.sh does
- * when it is there), else a scripted stand-in (screen_fake/). Prints each frame's cost (pixels blended, host time). */
+ * when it is there), else a scripted view. Prints each frame's cost (pixels blended, host time). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -127,6 +127,7 @@ static void fake_view(orr_view_t *v, const scene_t *sc, float t)
             ph = target + d * (1.0f - align);
         }
         p->active = 1;
+        p->presence = 1.0f;
         p->radius = (float)k / 4.0f * 0.95f + 0.05f;
         p->ecc = 0.04f + 0.03f * (float)k;
         p->tilt = 0.03f * (float)(k % 3);
@@ -167,7 +168,7 @@ static void fake_view(orr_view_t *v, const scene_t *sc, float t)
     }
     v->tension = sc->tension;
     v->flare = sc->flare;
-    v->beat_phase = fmodf(t * 1.6f, 1.0f);
+    v->beat_phase = fmodf(t * 1.6f, 4.0f);
     v->beat = (uint8_t)((int)(t * 1.6f) & 3);
     v->world = sc->world;
     snprintf(v->chord, sizeof v->chord, "%s", sc->chord);
@@ -197,26 +198,26 @@ static void fill_in(orr_screen_in_t *in, const scene_t *sc, uint32_t now)
 }
 
 static const scene_t SCENES[] = {
-    {"calm", 0, 2, 0, 0.0f, 0.0f, 20.0f, "Cmaj7", "SPARSE", 0, 0, 0, 0},
-    {"busy", 1, 5, 1, 0.15f, 0.0f, 41.3f, "Am9", "PEAK", 0, 0, 0, 0},
-    {"buildup", 0, 5, 1, 0.75f, 0.0f, 63.0f, "Fmaj7", "BUILDING", 0, 0, 0, 0},
-    {"aligned", 0, 5, 0, 0.97f, 0.0f, 64.0f, "Gsus4", "BUILDING", 0, 0, 0, 0},
-    {"flare", 0, 5, 1, 0.3f, 1.0f, 65.0f, "Ebmaj7", "PEAK", 0, 0, 0, 0},
-    {"flare-fade", 0, 5, 1, 0.1f, 0.45f, 66.0f, "Ebmaj7", "PEAK", 0, 0, 0, 0},
+    {"calm", 0, 2, 0, 0.0f, 0.0f, 20.0f, "Cmaj7", "DAWN", 0, 0, 0, 0},
+    {"busy", 1, 5, 1, 0.15f, 0.0f, 41.3f, "Am9", "ZENITH", 0, 0, 0, 0},
+    {"buildup", 0, 5, 1, 0.75f, 0.0f, 63.0f, "Fmaj7", "ASCENT", 0, 0, 0, 0},
+    {"aligned", 0, 5, 0, 0.97f, 0.0f, 64.0f, "Gsus4", "ASCENT", 0, 0, 0, 0},
+    {"flare", 0, 5, 1, 0.3f, 1.0f, 65.0f, "Ebmaj7", "ZENITH", 0, 0, 0, 0},
+    {"flare-fade", 0, 5, 1, 0.1f, 0.45f, 66.0f, "Ebmaj7", "ZENITH", 0, 0, 0, 0},
     {"world1", 0, 4, 1, 0.1f, 0.0f, 30.0f, "D6/9", "DRIFT", 0, 0, 0, 0},
-    {"world2", 1, 4, 1, 0.1f, 0.0f, 30.0f, "Em", "PULSE", 0, 0, 0, 0},
-    {"world3", 2, 4, 1, 0.1f, 0.0f, 30.0f, "G/B", "BUILDING", 0, 0, 0, 0},
-    {"world4", 3, 4, 1, 0.1f, 0.0f, 30.0f, "Fm(add9)", "BREAKDOWN", 0, 0, 0, 0},
-    {"world5", 4, 4, 1, 0.1f, 0.0f, 30.0f, "Dm7", "GROOVE", 0, 0, 0, 0},
-    {"world6", 5, 4, 1, 0.1f, 0.0f, 30.0f, "Fadd9", "SPARSE", 0, 0, 0, 0},
-    {"world7", 6, 4, 1, 0.1f, 0.0f, 30.0f, "C+", "PEAK", 0, 0, 0, 0},
-    {"world8", 7, 4, 1, 0.1f, 0.0f, 30.0f, "A5", "SPARSE", 0, 0, 0, 0},
-    {"knobs", 0, 4, 1, 0.2f, 0.0f, 50.0f, "Bbmaj9", "BUILDING", 1, 0, 0, 0},
-    {"part-planets", 0, 4, 1, 0.1f, 0.0f, 50.0f, "Bbmaj9", "BUILDING", 0, 1, 1, 600},
-    {"part-sun", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 1, 600},
-    {"world-card", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 2, 900},
-    {"align", 0, 5, 1, 0.3f, 0.0f, 70.0f, "C#m7", "BUILDING", 0, 0, 3, 700},
-    {"chord-change", 4, 4, 0, 0.0f, 0.0f, 77.3f, "Bbmaj7", "GROOVE", 0, 0, 0, 0},   /* (Dm7 until 0.5 s before) */
+    {"world2", 1, 4, 1, 0.1f, 0.0f, 30.0f, "Em", "ORBIT", 0, 0, 0, 0},
+    {"world3", 2, 4, 1, 0.1f, 0.0f, 30.0f, "G/B", "ASCENT", 0, 0, 0, 0},
+    {"world4", 3, 4, 1, 0.1f, 0.0f, 30.0f, "Fm(add9)", "AFTERGLOW", 0, 0, 0, 0},
+    {"world5", 4, 4, 1, 0.1f, 0.0f, 30.0f, "Dm7", "ORBIT", 0, 0, 0, 0},
+    {"world6", 5, 4, 1, 0.1f, 0.0f, 30.0f, "Fadd9", "DAWN", 0, 0, 0, 0},
+    {"world7", 6, 4, 1, 0.1f, 0.0f, 30.0f, "C+", "ZENITH", 0, 0, 0, 0},
+    {"world8", 7, 4, 1, 0.1f, 0.0f, 30.0f, "A5", "DAWN", 0, 0, 0, 0},
+    {"knobs", 0, 4, 1, 0.2f, 0.0f, 50.0f, "Bbmaj9", "ASCENT", 1, 0, 0, 0},
+    {"part-planets", 0, 4, 1, 0.1f, 0.0f, 50.0f, "Bbmaj9", "ASCENT", 0, 1, 1, 600},
+    {"part-sun", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "ZENITH", 0, 0, 1, 600},
+    {"world-card", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "ZENITH", 0, 0, 2, 900},
+    {"align", 0, 5, 1, 0.3f, 0.0f, 70.0f, "C#m7", "ASCENT", 0, 0, 3, 700},
+    {"chord-change", 4, 4, 0, 0.0f, 0.0f, 77.3f, "Bbmaj7", "ORBIT", 0, 0, 0, 0},   /* (Dm7 until 0.5 s before) */
 };
 
 int main(int argc, char **argv)
@@ -243,6 +244,10 @@ int main(int argc, char **argv)
         for (f = 0; f < 40; f++) {           /* settle: 40 frames before the moment (the sky's crossfade) */
             uint32_t now = t0 - (39 - f) * 33u;
             fake_view(&v, sc, (float)now * 0.001f);
+            if (!strcmp(sc->name, "busy"))
+                v.canon = 1;
+            if (!strcmp(sc->name, "calm"))
+                v.tune_len = 5;
             if (!strcmp(sc->name, "chord-change") && f < 25)
                 snprintf(v.chord, sizeof v.chord, "Dm7");
             fill_in(&in, sc, now);

@@ -402,7 +402,7 @@ typedef struct {
     float a, e, tilt, node;              /* semi-major axis px, eccentricity, inclination, its node */
     os_pt_t orb[OS_ORB_N + 1];
     os_pt_t at, trail[OS_TRAIL_N + 1];
-    float size, glow;
+    float size, glow, pres;              /* pres: 0..1 joining / leaving the music */
     os_rgb_t hue;
     uint8_t nbeads, ring;
     os_pt_t bead[ORR_MAX_BEADS];
@@ -471,7 +471,8 @@ static void os_build(const orr_view_t *v, uint32_t now)
         const orr_planet_view_t *pv = &v->planet[k];
         os_planet_t *pl = &orsc.p[k];
         float ph = pv->phase / FM_TWO_PI;
-        pl->on = pv->active;
+        pl->pres = pv->presence > 0.0f ? fm_clampf(pv->presence, 0.0f, 1.0f) : pv->active ? 1.0f : 0.0f;
+        pl->on = pl->pres > 0.02f;
         if (!pl->on)
             continue;
         pl->a = 26.0f + fm_clampf(pv->radius, 0.0f, 1.0f) * (OS_RMAX - 26.0f);
@@ -625,7 +626,7 @@ static void os_stars(void)               /* three layers drifting at three speed
 /* -------------------------------------------------------------------------------------- the bodies --- */
 /* a lit sphere: radius R px at p, light from the sun (lx, ly, lz: screen x right, y down, z to the eye) */
 static void os_sphere(float cx, float cy, float R, os_rgb_t hue, float lx, float ly, float lz, float glow,
-                      uint16_t night)
+                      uint32_t alpha)
 {
     int32_t x0, x1, y0, y1, x, y, ilx, ily, ilz;
     int32_t cxq = (int32_t)(cx * 256.0f), cyq = (int32_t)(cy * 256.0f), inv = (int32_t)(65536.0f / R);
@@ -644,7 +645,6 @@ static void os_sphere(float cx, float cy, float R, os_rgb_t hue, float lx, float
         return;
     x0 = (int32_t)(cx - R - 1.0f);
     x1 = (int32_t)(cx + R + 2.0f);
-    (void)night;
     for (y = y0; y < y1; y++)
         for (x = x0; x < x1; x++) {
             int32_t nx = (((x << 8) - cxq) * inv) >> 16, ny = (((y << 8) - cyq) * inv) >> 16;   /* Q8, -256..256 */
@@ -667,14 +667,14 @@ static void os_sphere(float cx, float cy, float R, os_rgb_t hue, float lx, float
                 c = os_mixi(c, OS_PALE, (dot - 200) * 3);
             if (rr > 42000)                              /* the atmosphere's rim, brighter on the lit side */
                 c = os_mixi(c, dot > 0 ? rim_lit : hue, (rr - 42000) >> (dot > -80 ? 7 : 8));
-            os_blend(x, y, os_565(c), (uint32_t)cov);
+            os_blend(x, y, os_565(c), (uint32_t)cov * alpha >> 8);
         }
 }
 
 static void os_planet_halo(const os_planet_t *pl)
 {
     float s = pl->at.s, R = pl->size * s;
-    os_glow(pl->at.x, pl->at.y, R * 3.2f + 10.0f * pl->glow, pl->hue, 70u + (uint32_t)(150.0f * pl->glow));
+    os_glow(pl->at.x, pl->at.y, R * 3.2f + 10.0f * pl->glow, pl->hue, (uint32_t)((70.0f + 150.0f * pl->glow) * pl->pres));
 }
 
 static void os_ring_half(const os_planet_t *pl, int front)   /* the big planet's ring: an ellipse round it */
@@ -694,14 +694,14 @@ static void os_ring_half(const os_planet_t *pl, int front)   /* the big planet's
 
 static void os_planet(const os_planet_t *pl)
 {
-    float R = pl->size * pl->at.s;
+    float R = pl->size * pl->at.s * (0.5f + 0.5f * pl->pres);
     float lx = -(pl->at.x - (float)OS_OX), ly = -(pl->at.y - (float)OS_OY), lz = pl->at.z;
     lx = -(pl->at.x - (float)OS_OX);
     ly = (pl->at.y - (float)OS_OY) * -1.0f;
     lz = pl->at.z;                       /* behind the sun: lit face toward us (full); in front: its night side */
     if (pl->ring)
         os_ring_half(pl, 0);
-    os_sphere(pl->at.x, pl->at.y, R, pl->hue, lx, ly, lz, pl->glow, 0);
+    os_sphere(pl->at.x, pl->at.y, R, pl->hue, lx, ly, lz, pl->glow, (uint32_t)(pl->pres * 256.0f));
     if (pl->ring)
         os_ring_half(pl, 1);
     if (pl->glow > 0.5f)                 /* struck: a glint */
@@ -712,7 +712,7 @@ static void os_trail(const os_planet_t *pl)
 {
     uint32_t j;
     for (j = 0; j < OS_TRAIL_N; j++) {
-        int32_t a0 = (int32_t)(j * 150u / OS_TRAIL_N), a1 = (int32_t)((j + 1u) * 150u / OS_TRAIL_N);
+        int32_t a0 = (int32_t)((float)(j * 150u / OS_TRAIL_N) * pl->pres), a1 = (int32_t)((float)((j + 1u) * 150u / OS_TRAIL_N) * pl->pres);
         const os_pt_t *p = &pl->trail[j], *q = &pl->trail[j + 1];
         os_line(p->x, p->y, q->x, q->y, pl->hue, a0, a1);
         os_line(p->x, p->y + 0.7f, q->x, q->y + 0.7f, pl->hue, a0 / 2, a1 / 2);
@@ -731,7 +731,7 @@ static void os_orbit(const os_planet_t *pl, int front)   /* the near (front) or 
         if ((z < 0.0f) != (front != 0))
             continue;
         depth = fm_clampf(0.5f - z / (2.0f * OS_RMAX), 0.0f, 1.0f);   /* 0 far .. 1 near */
-        a = (int32_t)((26.0f + 74.0f * depth * depth) * boost);
+        a = (int32_t)((26.0f + 74.0f * depth * depth) * boost * (0.25f + 0.75f * pl->pres));
         os_line(p->x, p->y, q->x, q->y, c, a, a);
     }
 }
@@ -743,7 +743,7 @@ static void os_beads(const os_planet_t *pl, int front)
         const os_pt_t *b = &pl->bead[j];
         float g = pl->bead_glow[j];
         int32_t x = (int32_t)(b->x + 0.5f), y = (int32_t)(b->y + 0.5f);
-        uint32_t a = (uint32_t)(front ? 150 : 80);
+        uint32_t a = (uint32_t)((front ? 150.0f : 80.0f) * pl->pres);
         if ((b->z < 0.0f) != (front != 0))
             continue;
         os_add(x, y, pl->hue, a);           /* a small diamond */
@@ -781,7 +781,7 @@ static void os_moon(void)
     float R = 2.6f * orsc.moon.s;
     os_glow(orsc.moon.x, orsc.moon.y, R * 3.0f, OS_MOON, 60u);
     os_sphere(orsc.moon.x, orsc.moon.y, R, OS_MOON, -(orsc.moon.x - (float)OS_OX), (orsc.moon.y - (float)OS_OY) * -1.0f,
-              orsc.moon.z, 0.6f, 0);         /* (a pale moon: its night side still catches some light) */
+              orsc.moon.z, 0.6f, 256u);         /* (a pale moon: its night side still catches some light) */
 }
 
 static void os_comet(void)
@@ -842,7 +842,7 @@ static void os_chord_ring(int front)     /* a new chord: a golden ring rolls out
 {
     int32_t age = (int32_t)(orsc.now - orsc.chord_at);
     float p;
-    if (age < 0 || age >= 1800 || orsc.frame < 2u)
+    if (age < 0 || age >= 1800)
         return;
     p = (float)age / 1800.0f;
     p = 1.0f - (1.0f - p) * (1.0f - p) * 0.6f - (1.0f - p) * 0.4f;   /* fast out, easing */
@@ -1029,7 +1029,7 @@ static void os_conjunction(void)         /* the alignment: an axis through the p
     for (k = 0; k < ORR_MAX_PLANETS; k++) {   /* the planets' mean direction from the sun (on the screen) */
         const os_planet_t *pl = &orsc.p[k];
         float dx, dy, d;
-        if (!pl->on)
+        if (!pl->on || pl->pres < 0.5f)
             continue;
         dx = pl->at.x - (float)OS_OX;
         dy = (pl->at.y - (float)OS_OY) / orsc.sin_e;   /* undo the tilt: angles as on the plane */
@@ -1056,7 +1056,7 @@ static void os_conjunction(void)         /* the alignment: an axis through the p
     }
     for (k = 0; k < ORR_MAX_PLANETS; k++) {
         const os_planet_t *pl = &orsc.p[k];
-        if (!pl->on)
+        if (!pl->on || pl->pres < 0.5f)
             continue;
         os_line((float)OS_OX, (float)OS_OY, pl->at.x, pl->at.y, OS_PALE, (int32_t)(a * 0.5f), (int32_t)(a * 0.3f));
         if (last != 0xFFu)
@@ -1144,6 +1144,27 @@ static void os_chord(uint32_t now)       /* the chord: its root large, its quali
         cv_text(x + 3, 9, &FONT_B, q, sh);
         cv_text(x + 2, 8, &FONT_B, q, col);
     }
+}
+
+static void os_player_tag(const orr_view_t *v)   /* the player's hands: a held chord, a tune, the canon */
+{
+    const char *t;
+    int32_t w;
+    uint32_t i, n = 0;
+    float pulse = 0.75f + 0.25f * os_sinf(orsc.t * 0.8f);
+    if (v->held_chord)
+        t = "HELD CHORD";
+    else if (v->tune_len) {
+        t = "TUNE";
+        n = v->tune_len > 16u ? 16u : v->tune_len;
+    } else if (v->canon)
+        t = "CANON";
+    else
+        return;
+    w = os_text_sp_w(&FONT_T, t, 2) + (n ? 4 + (int32_t)n * 4 : 0);
+    os_text_sp(120 - w / 2, 30, &FONT_T, t, mix565(RGB(150, 205, 255), RGB(255, 255, 255), (uint32_t)(pulse * 90.0f)), 2);
+    for (i = 0; i < n; i++)              /* the tune's notes so far: a dot each */
+        os_glow((float)(120 - w / 2 + os_text_sp_w(&FONT_T, t, 2) + 6 + (int32_t)i * 4), 36.0f, 2.0f, OS_COMET, 300u);
 }
 
 static void os_footer(const orr_view_t *v)   /* the world (left), the section (right), the bar's beats (centre) */
@@ -1348,6 +1369,7 @@ static void os_band(const orr_view_t *v, const orr_screen_in_t *in)
     os_world_card(in, v);
     if (in->world_ms == ORR_NEVER || in->world_ms > 2450u) {
         os_chord(in->now);
+        os_player_tag(v);
         if (in->show_knobs)
             os_knob_row(in);
         else if (os_card_alpha(in->part_ms, 120u, 1300u, 500u) > 0.0f)
@@ -1385,7 +1407,7 @@ static void orr_screen_draw(const orr_view_t *v, const orr_screen_in_t *in)
             for (i = 0; i < sizeof orsc.chord - 1u && v->chord[i]; i++)
                 orsc.chord[i] = v->chord[i];
             orsc.chord[i] = 0;
-            orsc.chord_at = in->now;
+            orsc.chord_at = orsc.frame ? in->now : in->now - 100000u;   /* (the first: no flash, no ring) */
         }
     }
     orsc.now = in->now;
