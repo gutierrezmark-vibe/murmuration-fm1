@@ -36,7 +36,7 @@
 enum { ORR_PART_SUN, ORR_PART_PLANETS, ORR_PART_MOON, ORR_PART_COMET, ORR_PART_DRUMS, ORR_NPART };
 typedef struct {
     const char *name;                    /* par_name(p) */
-    char value[12];                      /* param_text(p, value) */
+    char value[24];                      /* param_text(p, value) */
     int16_t frac;                        /* par_frac(p, 240) */
     uint8_t lit;                         /* turned in the last 400 ms */
 } orr_knob_t;
@@ -428,7 +428,9 @@ static struct {
     uint8_t world, world_shown;
     char chord[16];
     uint32_t chord_at;                   /* when the chord changed (ms) */
-    uint32_t frame;
+    const char *section;
+    uint32_t section_at;                 /* when the section changed */
+    uint32_t frame, now;
 } orsc;
 
 /* the orbital plane (x right, z away, h up) to the screen */
@@ -1083,8 +1085,13 @@ static void os_footer(const orr_view_t *v)   /* the world (left), the section (r
     const char *wn = v->world_name ? v->world_name : OS_WORLD_NAME[v->world & 7u];
     uint32_t k;
     os_text_sp(12, 220, &FONT_XS, wn, RGB(150, 205, 255), 2);
-    if (v->section)
-        os_text_sp(228 - os_text_sp_w(&FONT_XS, v->section, 2), 220, &FONT_XS, v->section, RGB(176, 158, 232), 2);
+    if (v->section) {                    /* a new section: bright gold for a moment, back to lavender */
+        int32_t age = (int32_t)(orsc.now - orsc.section_at), sw = os_text_sp_w(&FONT_XS, v->section, 2);
+        uint32_t k2 = age >= 0 && age < 2500 ? (uint32_t)(256 - age * 256 / 2500) : 0u;
+        if (k2)
+            os_glow(228.0f - (float)sw * 0.5f, 227.0f, (float)sw * 0.6f + 6.0f, OS_GOLD, k2 / 3u);
+        os_text_sp(228 - sw, 220, &FONT_XS, v->section, mix565(RGB(176, 158, 232), RGB(255, 226, 160), k2), 2);
+    }
     for (k = 0; k < 4u; k++) {
         float x = 108.0f + 8.0f * (float)k, y = 228.0f;
         int on = k == (v->beat & 3u);
@@ -1307,6 +1314,12 @@ static void orr_screen_draw(const orr_view_t *v, const orr_screen_in_t *in)
             orsc.chord[i] = 0;
             orsc.chord_at = in->now;
         }
+    }
+    orsc.now = in->now;
+    if (v->section != orsc.section) {    /* (the composer's names are constant strings: a pointer change is a change) */
+        if (orsc.frame)
+            orsc.section_at = in->now;
+        orsc.section = v->section;
     }
     os_sky_ramp();
     for (os_by = 0; os_by < 240; os_by += OS_HALF) {
