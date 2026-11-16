@@ -127,3 +127,7 @@ main{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 @media (max-width:1360px){:root{--right:340px}.sub{display:none}.lockup{min-width:0}.sound select{width:170px}.voices{display:none}}
+
+.right .knob .kl{letter-spacing:.05em;font-size:9.5px}
+.volwrap{display:flex;flex-direction:column;align-items:center;gap:2px}
+.volwrap small{font-size:9.5px;letter-spacing:.16em;color:var(--t3);font-weight:650}

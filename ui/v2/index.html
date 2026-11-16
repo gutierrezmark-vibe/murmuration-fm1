@@ -37,7 +37,7 @@
   <span class="voices" title="Voices sounding (of 8)">voices <b id="voices">–</b></span>
   <button id="shake" class="chip hot" title="SHAKE: kick every ball (REC on the FM-1; key Enter)">Shake!</button>
   <button id="play" class="chip on" title="Play / stop (PLAY on the FM-1; Space)">Stop</button>
-  <input id="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume" title="Volume (MASTER)">
+  <label class="volwrap" title="Volume (MASTER)"><small>VOL</small><input id="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume"></label>
 </header>
 
 <main>
@@ -67,7 +67,7 @@
   </section>
 
   <aside class="right glass" aria-label="Synth pages">
-    <div class="ptitle">Synth <span>the FM-1’s KNOB 1–4 follow the page you pick</span></div>
+    <div class="ptitle">Synth <span>KNOB 1–4 follow this page</span></div>
     <nav id="tabs" class="tabs" role="tablist"></nav>
     <div id="pageBox" class="pagebox"></div>
     <div class="ptitle">Keys <span>each key drops a ball that sings its note</span></div>
