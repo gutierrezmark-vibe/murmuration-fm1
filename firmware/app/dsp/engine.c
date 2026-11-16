@@ -1077,10 +1077,15 @@ static void riser_run(float *l, float *r, float *rv, uint32_t a, uint32_t b)
 }
 
 /* ------------------------------------------------------------------- buses --- */
-/* the parts' buffers: a pair a part a core (the second core's voices into its own), the drums', and the three
- * mono sends the parts mix into (read and cleared by eng_out) */
-static PLAT_POOL float pb1[ENG_NVPART][2][ENG_BLOCK], pb2[ENG_NVPART][2][ENG_BLOCK], dbuf[2][ENG_BLOCK];
+/* multi-part mode, a core's share of the voices a chunk of CH samples at a time: each part's voices into a small
+ * scratch pair, then that pair into the dry mix and the three mono sends at the part's gains. The first core mixes
+ * into the dry mix it was given and snd_*; the second into its own (c2_l, c2_r, c2s_*), added in after. Small
+ * buffers: the pool is short (the whole lot ~7 KB) */
+#define CH 64u
+static PLAT_POOL float sc1[2][CH], sc2[2][CH];
 static PLAT_POOL float snd_ch[ENG_BLOCK], snd_dl[ENG_BLOCK], snd_rv[ENG_BLOCK];
+static PLAT_POOL float c2s_ch[ENG_BLOCK], c2s_dl[ENG_BLOCK], c2s_rv[ENG_BLOCK];
+static float c2_acc[ENG_NPART];          /* the second core's share of the meters */
 static const float SWELL[ENG_NPART] = {0.6f, 0.3f, 0.12f, 0.2f, 0.0f};   /* a FLARE's swell of each part (x level) */
 
 /* the buses' gains for this block: from where they were to the mix, the tremolo and the macros now, a step a sample */
@@ -1103,62 +1108,83 @@ static void bus_begin(void)
     blk_new = 0;
 }
 
-/* a bus over [a, b): its buffers (one or two summed: x2) into the dry mix and the sends, at its gains */
-static void bus_mix(uint32_t p, float *xl, float *xr, const float *yl, const float *yr, float *l, float *r,
-                    uint32_t a, uint32_t b)
+/* a part's scratch pair (n samples, from the block's sample pos) into the dry mix l, r and the sends (all from pos) */
+static void bus_mix(uint32_t p, const float *xl, const float *xr, uint32_t n, uint32_t pos, float *l, float *r,
+                    float *sch, float *sdl, float *srv, float *acc_out)
 {
-    bus_t *B = &bus[p];
-    float fa = (float)a, gl = B->g[0] + B->d[0] * fa, gr = B->g[1] + B->d[1] * fa, gc = B->g[2] + B->d[2] * fa;
+    const bus_t *B = &bus[p];
+    float fa = (float)pos, gl = B->g[0] + B->d[0] * fa, gr = B->g[1] + B->d[1] * fa, gc = B->g[2] + B->d[2] * fa;
     float gd = B->g[3] + B->d[3] * fa, gv = B->g[4] + B->d[4] * fa, acc = 0.0f;
     float dl = B->d[0], dr = B->d[1], dc = B->d[2], dd = B->d[3], dv_ = B->d[4];
     uint32_t i;
-    if (yl)
-        for (i = a; i < b; i++) {
-            xl[i] += yl[i];
-            xr[i] += yr[i];
-        }
-    for (i = a; i < b; i++) {
+    for (i = 0; i < n; i++) {
         float x = xl[i], y = xr[i], m = x + y;
         l[i] += x * gl;
         r[i] += y * gr;
-        snd_ch[i] += m * gc;
-        snd_dl[i] += m * gd;
-        snd_rv[i] += m * gv;
+        sch[i] += m * gc;
+        sdl[i] += m * gd;
+        srv[i] += m * gv;
         acc += m * m;
         gl += dl, gr += dr, gc += dc, gd += dd, gv += dv_;
     }
-    B->acc += acc * B->to[0] * B->to[1];
+    *acc_out += acc * B->to[0] * B->to[1];
+}
+
+/* a core's voices [first, last) over [a, b), part by part a chunk at a time, mixed into l, r and the sends; the
+ * drums too (the first core). 1: something was mixed */
+static int side_run(uint32_t first, uint32_t last, float (*sc)[CH], float *l, float *r, float *sch, float *sdl,
+                    float *srv, float *acc, uint32_t a, uint32_t b, int drums)
+{
+    uint32_t c, e, k, p, i, mask, any = 0;
+    for (c = a; c < b; c = e) {
+        e = b - c > CH ? c + CH : b;
+        for (k = first, mask = 0; k < last; k++)
+            if (vc[k].on)
+                mask |= 1u << (vc[k].part & 3u);
+        for (p = 0; p < ENG_NVPART; p++) {
+            if (!(mask >> p & 1u))
+                continue;
+            for (i = 0; i < e - c; i++)
+                sc[0][i] = sc[1][i] = 0.0f;
+            for (k = first; k < last; k++)
+                if (vc[k].on && (vc[k].part & 3u) == p)
+                    voice_run(&vc[k], sc[0], sc[1], 0, e - c);
+            bus_mix(p, sc[0], sc[1], e - c, c, l + c, r + c, sch + c, sdl + c, srv + c, &acc[p]);
+            any = 1;
+        }
+        if (drums) {
+            for (k = 0; k < NDV && !dv[k].on; k++)
+                ;
+            if (k < NDV) {
+                for (i = 0; i < e - c; i++)
+                    sc[0][i] = sc[1][i] = 0.0f;
+                drums_run(sc[0], sc[1], srv + c, 0, e - c);
+                bus_mix(ENG_PART_DRUMS, sc[0], sc[1], e - c, c, l + c, r + c, sch + c, sdl + c, srv + c,
+                        &acc[ENG_PART_DRUMS]);
+            }
+        }
+    }
+    return (int)any;
 }
 
 static float c2_l[ENG_BLOCK], c2_r[ENG_BLOCK];
-static uint32_t c2_a, c2_b, c2_mask;
-
-static void parts_clear(float (*pb)[2][ENG_BLOCK], uint32_t mask, uint32_t a, uint32_t b)
-{
-    uint32_t p, i;
-    for (p = 0; p < ENG_NVPART; p++)
-        if (mask >> p & 1u)
-            for (i = a; i < b; i++)
-                pb[p][0][i] = pb[p][1][i] = 0.0f;
-}
+static uint32_t c2_a, c2_b;
+static volatile uint32_t c2_any;
 
 static void c2_job(uint32_t arg)
 {
     uint32_t i, k;
-    if (arg) {                           /* multi-part mode: each voice into its part's pair */
-        uint32_t mask = 0;
-        for (k = C2_FIRST; k < ENG_NVOICE; k++)
-            if (vc[k].on)
-                mask |= 1u << (vc[k].part & 3u);
-        parts_clear(pb2, mask, c2_a, c2_b);
-        for (k = C2_FIRST; k < ENG_NVOICE; k++)
-            if (vc[k].on)
-                voice_run(&vc[k], pb2[vc[k].part & 3u][0], pb2[vc[k].part & 3u][1], c2_a, c2_b);
-        c2_mask = mask;
-        return;
-    }
     for (i = c2_a; i < c2_b; i++)
         c2_l[i] = c2_r[i] = 0.0f;
+    if (arg) {                           /* multi-part mode: its share mixed into its own dry and sends */
+        float acc[ENG_NPART] = {0, 0, 0, 0, 0};
+        for (i = c2_a; i < c2_b; i++)
+            c2s_ch[i] = c2s_dl[i] = c2s_rv[i] = 0.0f;
+        c2_any = (uint32_t)side_run(C2_FIRST, ENG_NVOICE, sc2, c2_l, c2_r, c2s_ch, c2s_dl, c2s_rv, acc, c2_a, c2_b, 0);
+        for (k = 0; k < ENG_NPART; k++)
+            c2_acc[k] += acc[k];
+        return;
+    }
     for (k = C2_FIRST; k < ENG_NVOICE; k++)
         if (vc[k].on)
             voice_run(&vc[k], c2_l, c2_r, c2_a, c2_b);
@@ -1173,11 +1199,12 @@ void eng_cpu2(int (*run)(void (*)(uint32_t), uint32_t), int (*wait)(void))
 static uint8_t eng_clearing;             /* the buffers being cleared after a reset (eng_out): the voices wait,
                                           * so a note played meanwhile keeps its attack */
 
-/* multi-part mode: the voices into their parts' pairs (the second core its share), the drums, then every part's
- * bus into the dry mix l, r and the sends */
+/* multi-part mode: the second core its share of the voices, this one the rest, the drums and the riser; then the
+ * second core's mix added in */
 static void voices_multi(float *l, float *r, uint32_t a, uint32_t b)
 {
-    uint32_t k, p, split = 0, mask1 = 0, mask2 = 0, drums;
+    uint32_t k, i, split = 0;
+    float acc[ENG_NPART] = {0, 0, 0, 0, 0};
     if (blk_new)
         bus_begin();
     for (k = C2_FIRST; k < ENG_NVOICE && !split; k++)
@@ -1185,43 +1212,31 @@ static void voices_multi(float *l, float *r, uint32_t a, uint32_t b)
     if (split && c2_run) {
         c2_a = a;
         c2_b = b;
-        c2_mask = 0;
+        c2_any = 0;
         split = (uint32_t)c2_run(c2_job, 1u);
     } else
         split = 0;
-    for (k = 0; k < (split ? C2_FIRST : ENG_NVOICE); k++)
-        if (vc[k].on)
-            mask1 |= 1u << (vc[k].part & 3u);
-    parts_clear(pb1, mask1, a, b);
-    for (k = 0; k < (split ? C2_FIRST : ENG_NVOICE); k++)
-        if (vc[k].on)
-            voice_run(&vc[k], pb1[vc[k].part & 3u][0], pb1[vc[k].part & 3u][1], a, b);
-    for (k = 0; k < NDV && !dv[k].on; k++)
-        ;
-    drums = k < NDV;
-    if (drums) {
-        for (k = a; k < b; k++)
-            dbuf[0][k] = dbuf[1][k] = 0.0f;
-        drums_run(dbuf[0], dbuf[1], snd_rv, a, b);
-    }
+    side_run(0, split ? C2_FIRST : ENG_NVOICE, sc1, l, r, snd_ch, snd_dl, snd_rv, acc, a, b, 1);
     riser_run(l, r, snd_rv, a, b);
-    if (split) {
-        if (c2_wait() != 0) {            /* given up mid-job: its voices end here (as eng_voices) */
-            for (k = C2_FIRST; k < ENG_NVOICE; k++) {
-                vc[k].on = 0;
-                vc[k].note = -1;
-            }
-        } else
-            mask2 = c2_mask;
+    for (k = 0; k < ENG_NPART; k++)
+        bus[k].acc += acc[k];
+    if (!split)
+        return;
+    if (c2_wait() != 0) {                /* given up mid-job: its voices end here (as eng_voices) */
+        for (k = C2_FIRST; k < ENG_NVOICE; k++) {
+            vc[k].on = 0;
+            vc[k].note = -1;
+        }
+        return;
     }
-    for (p = 0; p < ENG_NVPART; p++) {
-        if (mask1 >> p & 1u)
-            bus_mix(p, pb1[p][0], pb1[p][1], mask2 >> p & 1u ? pb2[p][0] : 0, pb2[p][1], l, r, a, b);
-        else if (mask2 >> p & 1u)
-            bus_mix(p, pb2[p][0], pb2[p][1], 0, 0, l, r, a, b);
-    }
-    if (drums)
-        bus_mix(ENG_PART_DRUMS, dbuf[0], dbuf[1], 0, 0, l, r, a, b);
+    if (c2_any)
+        for (i = a; i < b; i++) {
+            l[i] += c2_l[i];
+            r[i] += c2_r[i];
+            snd_ch[i] += c2s_ch[i];
+            snd_dl[i] += c2s_dl[i];
+            snd_rv[i] += c2s_rv[i];
+        }
 }
 
 void eng_voices(float *l, float *r, uint32_t a, uint32_t b)
@@ -1368,6 +1383,13 @@ static void part_update(uint32_t part, const eng_sound_t *s, const eng_params_t 
 void eng_set(const eng_sound_t *s, const eng_params_t *p, uint32_t n)   /* the single path: one sound, part 0 */
 {
     uint32_t i;
+    if (multi) {                         /* multi-part mode just left: the drums stop (they play only there) and the
+                                          * sends start clean when it comes back */
+        for (i = 0; i < NDV; i++)
+            dv[i].on = 0;
+        for (i = 0; i < ENG_BLOCK; i++)
+            snd_ch[i] = snd_dl[i] = snd_rv[i] = 0.0f;
+    }
     multi = 0;
     for (i = 0; i < ENG_NVOICE; i++)     /* the parts' voices still sounding (multi-part mode just left) follow it */
         vc[i].part = 0;
@@ -1789,14 +1811,14 @@ int eng_out(float *l, float *r, int32_t *lr, uint32_t n, float gain)
         vc[i].fd1 = vc[i].fd2 = vc[i].fd3 = 0.0f;
     for (k = 0; k < ENG_NPART; k++) {    /* the buses: their gains arrived; the meters */
         bus_t *B = &bus[k];
-        float rms = fm_sqrtf(B->acc / (float)n) * 1.6f;
+        float rms = fm_sqrtf((B->acc + c2_acc[k]) / (float)n) * 1.6f;
         for (i = 0; i < 5u; i++) {
             B->g[i] = B->to[i];
             B->d[i] = 0.0f;
         }
         B->meter += (fm_minf(rms, 1.5f) - B->meter) * (rms > B->meter ? 0.5f : 0.1f);
         B->meter = fm_flush(B->meter);
-        B->acc = 0.0f;
+        B->acc = c2_acc[k] = 0.0f;
     }
     flare_now += (flare_to - flare_now) * 0.15f;   /* the macros, smoothed (~40 ms) */
     tension_now += (tension_to - tension_now) * 0.15f;

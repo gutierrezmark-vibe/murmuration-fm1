@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Mark Gutierrez */
-/* Murmuration 3 (ORRERY): each world's sound (worlds_sound.h). The worlds are built once, at the first ws_world,
- * into the pool (big and zero-initialised; .data and .bss are short): a default and then each world's own numbers,
- * which reads more plainly than eight tables of 40 fields.
+/* Murmuration 3 (ORRERY): each world's sound (worlds_sound.h). The worlds are written below as a builder (a default,
+ * then each world's own numbers: plainer than eight tables of 40 fields); on the host, tests/host/sound_gen.c runs it
+ * and writes worlds_data.h, the same worlds as a const table, which is what the firmware compiles (flash: no RAM).
+ * After changing a world: sh tests/host/sound_test.sh gen (sound_test.sh fails while the two differ).
  *
  * Voicing notes (Mighty Arp's engine, engine.h): waves 0 sine, 8 saw, 9 square, 10 pulse 25 %, 12 triangle, 13 noise;
  * alg 0..7 is ALGO 1..8 (7: four carriers, the pads' supersaw; 6: operator 4 into 1-3, two saws and a sine; 4: two
@@ -13,7 +14,9 @@
 #include "plat.h"
 #include "fastmath.h"
 
-static PLAT_POOL ws_world_t W[WS_NWORLD];
+#ifdef WS_BUILDER
+/* the builder: run on the host only (tests/host/sound_gen.c writes worlds_data.h from it). Edit the worlds here */
+static ws_world_t W[WS_NWORLD];
 static uint8_t built;
 
 /* ------------------------------------------------------------ helpers --- */
@@ -469,6 +472,11 @@ const ws_world_t *ws_world(uint32_t w)
         build();
     return &W[w % WS_NWORLD];
 }
+#else
+#include "worlds_data.h"                 /* W[]: the builder's worlds, generated (const: in flash) */
+
+const ws_world_t *ws_world(uint32_t w) { return &W[w % WS_NWORLD]; }
+#endif
 
 void ws_fx(const ws_world_t *w, float bpm, float space, eng_params_t *out)
 {
