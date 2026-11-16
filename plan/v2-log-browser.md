@@ -3,3 +3,4 @@
 One line per step, newest last. Spec: plan/v2-bounce.md ("The browser MVP"). Files: ui/v2/.
 
 - 2026-11-16 09:04 set up worktree from origin/v2-bounce; read the spec, v1 mockup and Mighty Arp's pages (SPEC.md). bounce.js not pushed yet on v2-engine. Next: synth.js (WebAudio, 8 voices, 8 presets), then the page.
+- 2026-11-16 09:09 done: ui/v2/synth.js (8 voices, 24 dB filter + env, LFO incl. S&H/drift/PWM, 2-op FM tone + strike, chorus, ping-pong delay, reverb + shimmer, 8 sounds; WARM PLUCK default). Next: merge origin/v2-engine, then the page.
