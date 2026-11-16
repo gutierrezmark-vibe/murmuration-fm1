@@ -1,5 +1,16 @@
 # Handoff prompt: paste this into a new chat
 
+> **16 Nov 2026: v2 REBUILD UNDER WAY (read this first).** Mark wasn't happy with v1 (cheap bells, no synth editing,
+> stiff notes). New direction: **Murmuration 2, bouncing notes** (Tombola / Bouncy Notes feel) on **Mighty Arp's synth
+> engine** (Nick Culbertson, MPL-2.0: ADSR, filter + env, LFO, FX pages). Spec: `plan/v2-bounce.md`.
+> v1 kept: tag `v1-flock`, backup `backups/v1-flock-before-v2.backup-20261116-085731.tgz`; `main` untouched.
+> Work branch `v2-bounce`; three helper branches, each in a worktree under `/Users/mgworkm4/Documents/murm-wt/`:
+> `v2-engine` (bounce physics, C + JS twin; log plan/v2-log-engine.md), `v2-fw` (Mighty Arp fork, BOUNCE mode,
+> screen, CI; log plan/v2-log-fw.md), `v2-browser` (ui/v2/index.html; log plan/v2-log-browser.md).
+> After a drop: read those logs on each branch (`git fetch && git log origin/<branch>`), resume each agent from its log,
+> then merge all three into `v2-bounce`. MVP preview: browser `ui/v2/index.html`; firmware = the `dev-v2-bounce`
+> (or `dev-v2-fw`) pre-release's murmur.fwsc copied into emulator/my-firmware/.
+
 I'm Mark. We're building **Murmuration**, a generative "flocking notes" custom firmware for the M-VAVE FM-1 synth. Please pick up where the last session left off.
 
 **Project folder:** `/Users/mgworkm4/Documents/mark fm firmware` (a git repo)
