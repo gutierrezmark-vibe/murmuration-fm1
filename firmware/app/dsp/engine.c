@@ -1383,6 +1383,13 @@ static void part_update(uint32_t part, const eng_sound_t *s, const eng_params_t 
 void eng_set(const eng_sound_t *s, const eng_params_t *p, uint32_t n)   /* the single path: one sound, part 0 */
 {
     uint32_t i;
+    if (multi) {                         /* multi-part mode just left: the drums stop (they play only there) and the
+                                          * sends start clean when it comes back */
+        for (i = 0; i < NDV; i++)
+            dv[i].on = 0;
+        for (i = 0; i < ENG_BLOCK; i++)
+            snd_ch[i] = snd_dl[i] = snd_rv[i] = 0.0f;
+    }
     multi = 0;
     for (i = 0; i < ENG_NVOICE; i++)     /* the parts' voices still sounding (multi-part mode just left) follow it */
         vc[i].part = 0;
