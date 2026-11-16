@@ -1659,7 +1659,8 @@ static const struct {
     float gain;
 } LOUDER[] = {{"FM BASS", 1.5f}, {"16BIT BASS", 1.35f}, {"ANALOG BASS", 3.8f}, {"SQUARE BASS", 4.0f},
                   {"80S BRASS", 1.8f}, {"SAW STRINGS", 1.6f},
-                  {"WIND", 1.4f}, {"POLY SYNTH", 1.4f}};
+                  {"WIND", 1.4f}, {"POLY SYNTH", 1.4f},
+                  {"SAW PLUCK", 1.4f}};   /* (Murmuration 2: its default sound, under the bounce's soft hits) */
 #define POLY_GAIN_MAX 1.4f               /* on POLY, at most this: a chord of a boosted bass (made for one voice)
                                           * would drive the output's limit */
 static float sound_gain(const preset_t *pr)
@@ -2236,7 +2237,8 @@ static uint32_t sound_step(uint32_t n, int32_t d, uint32_t cat)
 
 /* Murmuration 2's start (plan/v2-bounce.md "Defaults"): BOUNCE, 96 BPM, D Dorian, a warm pluck with the delay and
  * the reverb on moderately; the bounce knobs as PAR has them */
-#define DEFAULT_SOUND "SAW PLUCK"
+#define DEFAULT_SOUND "SAW PLUCK"        /* chosen in the emulator (NOTES.md): the warmest of the plucks and keys tried
+                                          * (SAW PLUCK, NYLON, HARP, PULSE PLUCK, WURLY, DYNO EP), no bell */
 static void murmur_defaults(void)
 {
     uint32_t i;
