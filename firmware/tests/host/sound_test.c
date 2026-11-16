@@ -283,7 +283,8 @@ static int render(int w, int len, int only, float space, float energy, cost_t *c
 
 /* ------------------------------------------------------------- measures --- */
 typedef struct {
-    double rms_db, peak, hot, width, centroid, hi6k;
+    double rms_db, peak, hot, width, centroid, hi6k, click;   /* click: the largest second difference over the RMS
+                                                                * (a step or a kink: a click; noise is high too) */
     int nan;
 } meas_t;
 
@@ -316,7 +317,8 @@ static void fft(double *re, double *im, int n)
 
 static meas_t measure(int a, int b)
 {
-    meas_t m = {0, 0, 0, 0, 0, 0, 0};
+    meas_t m = {0, 0, 0, 0, 0, 0, 0, 0};
+    double d2max = 0;
     double sm = 0, ss = 0, sq = 0, cw = 0, ce = 0, ph = 0, pt = 0;
     static double re[2048], im[2048];
     int i, f;
@@ -333,9 +335,15 @@ static meas_t measure(int a, int b)
         if (fabs(r) > m.peak) m.peak = fabs(r);
         if (fabs(l) > 0.97 || fabs(r) > 0.97)
             m.hot++;
+        if (i >= a + 2) {
+            double d2 = fabs(l - 2.0 * outl[i - 1] + outl[i - 2]);
+            if (d2 > d2max)
+                d2max = d2;
+        }
     }
     m.rms_db = 10.0 * log10(sq / (b - a) + 1e-20);
     m.width = sqrt(ss / (sm + 1e-20));
+    m.click = d2max / sqrt(sq / (b - a) + 1e-20);
     m.hot /= (b - a);
     for (f = a; f + 2048 <= b; f += 2048) {
         double e = 0, c = 0, tot = 0, hi = 0;
@@ -514,7 +522,7 @@ int main(int argc, char **argv)
     fail |= logic_tests();
     if (!quick)
         mkdir("/tmp/orrery-sound", 0755);
-    printf("world     part     rms dBFS  peak   width  centroid  >6kHz\n");
+    printf("world     part     rms dBFS  peak   width  centroid  >6kHz  click\n");
     for (w = 0; w < WS_NWORLD; w++) {
         meas_t m, mf;
         const char *name = ws_world((uint32_t)w)->name;
@@ -522,8 +530,8 @@ int main(int argc, char **argv)
         for (p = 0; p < ENG_NPART; p++) {
             render(w, len, p, 0.5f, 0.6f, &cost);
             m = measure(0, len);
-            printf("%-9s %-8s %7.1f  %5.2f  %5.2f  %7.0f  %5.1f%%\n", name, PART_NAME[p], m.rms_db, m.peak, m.width,
-                   m.centroid, m.hi6k * 100.0);
+            printf("%-9s %-8s %7.1f  %5.2f  %5.2f  %7.0f  %5.1f%%  %5.2f\n", name, PART_NAME[p], m.rms_db, m.peak,
+                   m.width, m.centroid, m.hi6k * 100.0, m.click);
             if (!quick) {
                 snprintf(path, sizeof path, "/tmp/orrery-sound/%d-%s-%s.wav", w + 1, name, PART_NAME[p]);
                 wav(path, len);
