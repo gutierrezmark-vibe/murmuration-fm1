@@ -66,7 +66,7 @@ static struct {
     /* shape */
     int   n;
     float c0[BN_MAX_SIDES], s0[BN_MAX_SIDES];   /* base outward normals (angle 0) */
-    float theta, burst, omega;
+    float theta, theta_c, burst, omega;   /* theta_c: Kahan compensation, so float doesn't drift the spin */
     float nx[BN_MAX_SIDES], ny[BN_MAX_SIDES], d;
     float flash[BN_MAX_SIDES], shake;
     /* wind */
@@ -273,7 +273,7 @@ void bn_init(uint32_t seed, const bn_params *p) {
     for (i = 0; i < BN_MAX_SIDES; i++) W.flash[i] = 0.0f;
     W.rng = seed ? seed : 0x9E3779B9u;
     for (i = 0; i < 8; i++) rnd_u32();
-    W.t = 0; W.seq = 0; W.theta = 0.0f; W.burst = 0.0f; W.omega = 0.0f; W.shake = 0.0f;
+    W.t = 0; W.seq = 0; W.theta = 0.0f; W.theta_c = 0.0f; W.burst = 0.0f; W.omega = 0.0f; W.shake = 0.0f;
     W.wx = W.wy = W.wtx = W.wty = 0.0f; W.wind_timer = 0; W.phase = 0.0f;
     W.qh = W.qn = W.qr = 0;
     W.n = 0; W.scale = 0.0f; W.p.quantize = 0;
@@ -345,7 +345,11 @@ void bn_step(void) {
     /* the shape turns */
     W.omega = W.omega_knob + W.burst;
     W.burst *= 1.0f - DT / SHAKE_TAU;
-    W.theta += W.omega * DT;
+    {   /* theta += omega dt, compensated (a 0.0004 rad step on a float near 2 pi would lose ~0.1%) */
+        float y = W.omega * DT - W.theta_c, t = W.theta + y;
+        W.theta_c = (t - W.theta) - y;
+        W.theta = t;
+    }
     if (W.theta >= TWO_PI_F) W.theta -= TWO_PI_F;
     else if (W.theta < 0.0f) W.theta += TWO_PI_F;
     shape_now();
