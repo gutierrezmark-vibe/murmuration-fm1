@@ -41,7 +41,7 @@
 typedef struct {
     float    gravity;    /* 0..1  -> pull down 0..4 R/s^2                                     default 0.35 */
     float    spin;       /* -1..1 -> shape turn speed; 0 = still, <0 anticlockwise, >0 clockwise.
-                            small dead zone at 0; curve: ((|s|-0.04)/0.96)^2 x 4 rad/s          default 0.34 (~0.4 rad/s) */
+                            small dead zone at 0; curve: ((|s|-0.04)/0.96)^2 x 2.5 rad/s        default 0.42 (~0.4 rad/s) */
     float    bounce;     /* 0..1  -> restitution 0.35..1.05 (above 1 adds energy)              default 0.714 (e = 0.85) */
     float    size;       /* 0..1  -> shape scale 0.5..1.0 of the play area (smaller = faster)  default 0.70 (scale 0.85) */
     float    wind;       /* 0..1  -> wandering push 0..1.5 R/s^2, and kicks resting balls      default 0.25 */
