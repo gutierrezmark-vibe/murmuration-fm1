@@ -1,4 +1,55 @@
-# Firmware progress log (Murmur, forked from AMB-1)
+# Firmware progress log (Murmur)
+
+## v2: Murmuration 2, bouncing notes (16 Nov 2026, branch v2-fw)
+Spec: `plan/v2-bounce.md`. Step-by-step log: `plan/v2-log-fw.md`. v1 (the flock, on AMB-1) is below and at tag `v1-flock`.
+
+**What was done**
+- `firmware/` is now **Mighty Arp** (Nick Culbertson, b8a89b7, MPL-2.0) on fm1-base **b0976f2** (felucca-bsp 5b0879b).
+  Its release.yml is kept as `tools/upstream/release.yml`. v1's NOTES.md and docs/ kept as history.
+- Identity: Murmur / Murmuration, id FM-1_6876, USB "Murmuration", APP_NAME MURMUR, credits per the spec, saves tagged
+  **MUR2** (user bank MUU2): a v1 or Mighty Arp save is never misread. Splash: `tools/make_splash.py` (night sky,
+  pentagon, balls, MURMUR); `build.sh` remakes `app/splash.h` each build (Pillow), CI posts splash.png.
+- Night-sky palette in `theme()`: navy ground, sky-blue labels, warm gold values, pale gold "now", soft violet dim.
+- Bounce engine (`app/bounce/`, from branch v2-engine 1f0c597) in the build (fm1.toml o2 + include). The JieLi
+  toolchain has no math.h, so `app/device_inc/math.h` (device only) maps sinf/cosf/sqrtf/powf onto fastmath.
+- **BOUNCE mode** (app.c): PLAY = BOUNCE -> ARP -> SEQ -> KEYS, boots in BOUNCE and plays at once. The engine steps
+  at 1 kHz inside the render (each millisecond falls on its sample); its notes go through the arp's `play()` (the
+  voices, USB MIDI out, the screen's notes). QUANTIZE's grid comes from Mighty Arp's clock (tempo or MIDI clock in).
+  Keys and MIDI notes drop key balls; REC = SHAKE; SAVE tapped on the bounce screen saves, held 0.8 s clears the key
+  balls; ALGO = SIDES; SELECT = tempo; PRESETS = sound; OCT-/+ = base octave; KEY/SCALE are Mighty Arp's (CHORDS
+  page). HOME: BOUNCE (GRAVITY, SPIN, BOUNCE, BALLS) -> BOUNCE 2 (SIZE, WIND, LENGTH, QUANTIZE) -> SOUNDS. 9 new
+  knobs, saved with the rest.
+- Bounce screen: state line (BOUNCE, sound, BPM with QUANTIZE, scale); a 240x144 sky at ~30 fps (stars, the shape's
+  walls flashing gold with their note name, glowing balls with trails, key balls in cool colours, a violet flash on
+  SHAKE); Mighty Arp's knob row. Other pages: Mighty Arp's layout in the new colours; the state line shows SCALE and
+  SIDES in BOUNCE.
+- Default sound **SAW PLUCK** (level x1.4), 96 BPM, D Dorian, delay 22 % / reverb 35 %, bounce defaults per the spec.
+  Compared in the emulator (6 s each, loudness / brightness): SAW PLUCK -33 dB / 354 Hz zero crossings (warmest),
+  NYLON -28 / 401, HARP -26 / 363, PULSE PLUCK -34 / 692, WURLY -28 / 587, DYNO EP -27 / 610.
+- Tests: Mighty Arp's 20 scripts run with `MURMUR_MA_TESTS=1` (its defaults, ARP first; host only), plus
+  `tests/host/bounce_test.sh` (the engine), `app/tests/bounce.txt` (plays alone within 5 s, a key ball sings its
+  note, REC shakes, the knobs, SAVE + reboot keeps the bounce settings, held SAVE, PLAY round) and
+  `app/tests/bounce_env.txt` (ENV attack 0 -> 100: peak -24 -> -54 dBFS; LFO page reaches the engine).
+
+**CI**: run 43901574143 on 75211c2 green (all tests); image 277380 B, RAM .data+.bss 81784 of 98304 B.
+Pre-release `dev-v2-fw` (murmur.fwsc, screens.zip, splash.png).
+
+**Emulator** (listen.mjs, 240 MHz): boots MURMUR -> bounce screen, sound 34/34 s with no input; a key ball, SHAKE and
+an ENV attack change all show and are heard (attack max: -30 -> -45 dB). Screenshots: `docs/img/v2-splash.png`,
+`v2-bounce.png`, `v2-bounce2.png` (host), `v2-keyball.png`, `v2-shake.png`, `v2-env.png`, `v2-cpu-*.png`.
+
+**CPU** (GLOBAL page readout, emulator): defaults 18 % (peak 22 %); busiest (8 balls, BOUNCE 100, SAW STRINGS,
+reverb 95 % / 15 s with shimmer 80 %) **60 % (peak 61 %)**, no drops. Under the 70 % rule; real FM-1 to confirm.
+
+**Try it**: `gh release download dev-v2-fw -R gutierrezmark-vibe/murmuration-fm1 -D /tmp/v2fw --clobber`, then
+`node emulator/tools/listen.mjs /tmp/v2fw/murmur.fwsc --mhz 240 --seconds 20 --out /tmp/run` (or copy murmur.fwsc
+into emulator/my-firmware/ and open the emulator).
+
+**Choices made (for Mark)**: SCL and SEL are the same button: on the bounce screen it is "next scale", on other pages
+Mighty Arp's SOUND/VOICE page. HOME's third press is the SOUNDS list. "Hold SAVE" = clear key balls (Mighty Arp had
+no hold). No pan per note (the engine has none). Only Mighty Arp's 5 scales.
+
+## v1 (Murmur, forked from AMB-1)
 
 ## 13 Nov 2026
 - Step A
