@@ -22,7 +22,7 @@
 #define DRAG          0.05f      /* v *= 1 - DRAG dt */
 #define VMAX          6.0f       /* speed clamp, R/s */
 #define SPIN_DEAD     0.04f
-#define SPIN_MAX      4.0f       /* rad/s at full knob */
+#define SPIN_MAX      2.5f       /* rad/s at full knob (much faster pins the balls in the corners: a centrifuge) */
 #define E_MIN         0.35f      /* restitution range */
 #define E_RANGE       0.70f
 #define FRICTION      0.9f       /* tangential relative velocity kept per impact */
@@ -66,7 +66,7 @@ static struct {
     /* shape */
     int   n;
     float c0[BN_MAX_SIDES], s0[BN_MAX_SIDES];   /* base outward normals (angle 0) */
-    float theta, burst, omega;
+    float theta, theta_c, burst, omega;   /* theta_c: Kahan compensation, so float doesn't drift the spin */
     float nx[BN_MAX_SIDES], ny[BN_MAX_SIDES], d;
     float flash[BN_MAX_SIDES], shake;
     /* wind */
@@ -213,7 +213,7 @@ static void release(void) {
 void bn_defaults(bn_params *p) {
     static const int8_t dorian[7] = {0, 2, 3, 5, 7, 9, 10};
     int i;
-    p->gravity = 0.35f; p->spin = 0.34f; p->bounce = 0.714f; p->size = 0.70f; p->wind = 0.25f;
+    p->gravity = 0.35f; p->spin = 0.42f; p->bounce = 0.714f; p->size = 0.70f; p->wind = 0.25f;
     p->sides = 5; p->balls = 3; p->quantize = 0; p->ext_clock = 0;
     p->tempo_bpm = 96.0f; p->length_ms = 180;
     for (i = 0; i < 12; i++) p->scale[i] = i < 7 ? dorian[i] : 0;
@@ -273,7 +273,7 @@ void bn_init(uint32_t seed, const bn_params *p) {
     for (i = 0; i < BN_MAX_SIDES; i++) W.flash[i] = 0.0f;
     W.rng = seed ? seed : 0x9E3779B9u;
     for (i = 0; i < 8; i++) rnd_u32();
-    W.t = 0; W.seq = 0; W.theta = 0.0f; W.burst = 0.0f; W.omega = 0.0f; W.shake = 0.0f;
+    W.t = 0; W.seq = 0; W.theta = 0.0f; W.theta_c = 0.0f; W.burst = 0.0f; W.omega = 0.0f; W.shake = 0.0f;
     W.wx = W.wy = W.wtx = W.wty = 0.0f; W.wind_timer = 0; W.phase = 0.0f;
     W.qh = W.qn = W.qr = 0;
     W.n = 0; W.scale = 0.0f; W.p.quantize = 0;
@@ -345,7 +345,11 @@ void bn_step(void) {
     /* the shape turns */
     W.omega = W.omega_knob + W.burst;
     W.burst *= 1.0f - DT / SHAKE_TAU;
-    W.theta += W.omega * DT;
+    {   /* theta += omega dt, compensated (a 0.0004 rad step on a float near 2 pi would lose ~0.1%) */
+        float y = W.omega * DT - W.theta_c, t = W.theta + y;
+        W.theta_c = (t - W.theta) - y;
+        W.theta = t;
+    }
     if (W.theta >= TWO_PI_F) W.theta -= TWO_PI_F;
     else if (W.theta < 0.0f) W.theta += TWO_PI_F;
     shape_now();
@@ -422,8 +426,10 @@ void bn_step(void) {
     /* 6. rest kick (only with wind) */
     for (i = 0; i < BN_MAX_BALLS; i++) {
         ball_t *b = &W.b[i];
+        float sx, sy;
         if (!b->active) continue;
-        if (b->vx * b->vx + b->vy * b->vy < REST_SPEED * REST_SPEED) {
+        sx = b->vx + W.omega * b->y; sy = b->vy - W.omega * b->x;   /* speed relative to the turning shape */
+        if (sx * sx + sy * sy < REST_SPEED * REST_SPEED) {
             if (++b->rest >= REST_MS) {
                 b->rest = 0;
                 if (W.p.wind > 0.0f) {

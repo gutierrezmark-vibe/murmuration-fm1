@@ -6,7 +6,8 @@
  *
  * Host tests for the bounce engine (firmware/app/bounce). Build and run: sh tests/host/bounce_test.sh
  *   bounce_test              all checks + musical summary + timing; exit 1 on any FAIL
- *   bounce_test dump S MS    print every note for seed S, defaults, MS ms (for the C-vs-JS comparison)
+ *   bounce_test dump S MS [N]   print every note for seeds S..S+N-1 (default N = 1), defaults, MS ms each,
+ *                               each seed after a "seed S" line (for the C-vs-JS comparison)
  */
 #include "bounce.h"
 #include <math.h>
@@ -85,13 +86,16 @@ static void summary(const char *name, bn_params *p, int seconds) {
     printf("\n");
 }
 
-static int dump(uint32_t seed, uint32_t ms) {
+static int dump(uint32_t seed, uint32_t ms, uint32_t n) {
     bn_event e;
-    uint32_t t;
-    bn_init(seed, NULL);
-    for (t = 0; t < ms; t++) {
-        bn_step();
-        while (bn_pop(&e)) printf("%u %u %u %u %u %u\n", e.t_ms, e.note, e.velocity, e.wall, e.ball, e.is_key);
+    uint32_t t, s;
+    for (s = seed; s < seed + n; s++) {
+        printf("seed %u\n", s);
+        bn_init(s, NULL);
+        for (t = 0; t < ms; t++) {
+            bn_step();
+            while (bn_pop(&e)) printf("%u %u %u %u %u %u\n", e.t_ms, e.note, e.velocity, e.wall, e.ball, e.is_key);
+        }
     }
     return 0;
 }
@@ -101,7 +105,8 @@ int main(int argc, char **argv) {
     bn_view_t v;
     bn_event e;
     int i, n;
-    if (argc >= 4 && !strcmp(argv[1], "dump")) return dump((uint32_t)strtoul(argv[2], 0, 10), (uint32_t)strtoul(argv[3], 0, 10));
+    if (argc >= 4 && !strcmp(argv[1], "dump")) return dump((uint32_t)strtoul(argv[2], 0, 10), (uint32_t)strtoul(argv[3], 0, 10),
+                                                         argc >= 5 ? (uint32_t)strtoul(argv[4], 0, 10) : 1u);
 
     printf("bounce engine host tests\n");
 
