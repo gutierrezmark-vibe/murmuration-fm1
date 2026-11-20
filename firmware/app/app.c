@@ -533,6 +533,7 @@ typedef char users_fit_the_store[sizeof users <= PLAT_STORE_MAX ? 1 : -1];
 #define NRND 8u
 #define RND0 (NPRESET + NUSER)
 static user_t rnds[NRND];
+static uint8_t users_raw[sizeof users];  /* a bank as the flash has it: app_init's read, FACTORY's blank (one scratch) */
 static uint32_t nrnd;
 
 
@@ -1819,7 +1820,7 @@ static void engine_params(uint32_t n)    /* the knobs, as the engine takes them 
 /* ---- Murmuration 3: the composer (orrery/orrery.c), a block at a time: the knobs in, its clock over the block, its
  * events played at their samples (the parts' notes, the drums), the macros to the sound; its notes out over USB MIDI
  * too (SUN, PLANETS, MOON, COMET on channels 1-4, the drums on 10, General MIDI's drum notes) */
-#define OQ_N 128u
+#define OQ_N 32u                         /* (a block is 5.8 ms: a handful at most; the rest wait for the next) */
 static orr_event_t oq[OQ_N];             /* the block's events, in time order */
 static uint32_t oqn, oqi;
 static orr_params_t orp;
@@ -2879,8 +2880,8 @@ void app_init(void)
         out_note[i] = -1;
     {                                    /* the user presets (before the settings: they may name one); a bank
                                           * not this firmware's: empty */
-        static uint8_t raw[sizeof users];
-        int got = plat_store_load(OBJ_USER, raw, sizeof raw);
+        uint8_t *raw = users_raw;        /* (Murmuration 3: one scratch buffer, RAM is short) */
+        int got = plat_store_load(OBJ_USER, raw, sizeof users_raw);
         uint32_t magic = got >= 4 ? (uint32_t)raw[0] | (uint32_t)raw[1] << 8 | (uint32_t)raw[2] << 16 | (uint32_t)raw[3] << 24
                                   : 0u, k, j;
         if (magic == USER_MAGIC && got == (int)sizeof users) {
@@ -3502,15 +3503,15 @@ static void page_go(uint32_t pg);
  * presets as they were (a later SAVE never writes a bank emptied only in memory) */
 static void factory_reset(void)
 {
-    static uint8_t blank[sizeof users];
+    uint8_t *blank = users_raw;          /* (the scratch app_init used: one buffer, RAM is short) */
     uint32_t f, k;
-    for (k = 0; k < sizeof blank; k++)
+    for (k = 0; k < sizeof users_raw; k++)
         blank[k] = 0;
     blank[0] = USER_MAGIC & 0xFFu;
     blank[1] = USER_MAGIC >> 8 & 0xFFu;
     blank[2] = USER_MAGIC >> 16 & 0xFFu;
     blank[3] = USER_MAGIC >> 24;
-    if (plat_store_save(OBJ_USER, blank, sizeof blank) != 0) {
+    if (plat_store_save(OBJ_USER, blank, sizeof users_raw) != 0) {
         page_go(PG_HOME);
         app_say("FACTORY RESET", "NOT SAVED");
         return;
@@ -4047,7 +4048,8 @@ typedef struct {
     int32_t r, n;
     uint8_t pos[KN_MAX * KN_MAX], dist[KN_MAX * KN_MAX], cen[KN_MAX * KN_MAX];   /* cen: from the centre (x 8) */
 } knob_map_t;
-static knob_map_t kn_big, kn_small;          /* the pages' (r 15), HOME's (r 12) */
+static PLAT_POOL knob_map_t kn_big, kn_small;   /* the pages' (r 15), HOME's (r 12) (Murmuration 3: in the pool, RAM is
+                                                 * short; knobs_init fills them) */
 
 static float atan2_approx(float y, float x)  /* radians, -pi .. pi (to 0.004) */
 {
