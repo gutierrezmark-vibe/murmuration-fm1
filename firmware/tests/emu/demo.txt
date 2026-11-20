@@ -1,0 +1,32 @@
+# Murmuration 3: the demo for Mark (160 s): NEBULA -> PULSAR -> AURORA, the knobs moving a little, a held chord, a
+# REC flare, a short tune.
+# NEBULA, alone for a while; a little more energy; a held chord (D F A C: Dm7) at 28 s
+14000:e2:6
+28000:D4
+28015:F4
+28030:A4
+28045:C5
+33500:D4^
+33500:F4^
+33500:A4^
+33500:C5^
+40000:e5:8
+# PULSAR at 50 s, ENERGY up, REC at 68 s -> a flare about 4 s later
+50000:e1:1
+56000:e2:10
+68000:REC
+68100:REC^
+# AURORA at 100 s; a short tune at 112 s (G A B D C)
+100000:e1:1
+106000:e3:6
+112000:G4
+112200:G4^
+112400:A4
+112600:A4^
+112800:B4
+113000:B4^
+113200:D5
+113600:D5^
+113800:C5
+114300:C5^
+140000:e2:-8

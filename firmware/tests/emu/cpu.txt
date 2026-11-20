@@ -1,0 +1,9 @@
+# Murmuration 3 CPU check: the world chosen with ALGO (edit the clicks), ENERGY 100, SPACE 100, a flare, then the
+# GLOBAL page's readout (CPU now and PEAK). 60 s.
+2000:e1:6
+4000:e2:50
+5000:e5:50
+8000:REC
+8100:REC^
+9000:GLO
+9100:GLO^
