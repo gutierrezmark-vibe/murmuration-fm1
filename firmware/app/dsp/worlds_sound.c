@@ -254,7 +254,7 @@ static void eclipse(ws_world_t *w)       /* cinematic, tense, beautiful. Phrygia
     p = &w->prm[S], *p = base();
     adsr(p, 1.2f, 2.0f, 0.9f, 3.0f);
     filt(p, 9.8f, 0.1f, 1.0f, 1.5f, 3.0f, 0.6f, 3.0f, 0.4f);
-    lfo(p, 0.18f, LFO_SINE, 0.0f, 0.35f);
+    lfo(p, 0.25f, LFO_DRIFT, 0.06f, 0.35f);   /* each voice its own slow wander (6 cents): a section, not a machine */
     p->detune = 0.4f, p->velo = 0.4f;
     /* PLANETS: a dark pluck: two saws and a sine, a low filter that opens with the touch */
     snd4(&w->snd[P], op(1, -4, 0.40f, 8), op(1, 4, 0.40f, 8), op(1, 0, 0.22f, 0), OFF, 0, 0);

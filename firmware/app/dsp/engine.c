@@ -875,20 +875,20 @@ typedef struct {
 static const drum_def_t DRUM[ENG_NDRUM] = {
     /* KICK: a round sine falling from 150 to 48 Hz, a soft click on top */
     {48.0f, 150.0f, 0.035f, 0.55f, 1.0f, 2600.0f, 1.4f, 1.0f, 0.0f, 0.012f, 0.0f, 0.22f, 1.0f, 0.0f},
-    /* SNARE: a short body and a warm noise (band-pass ~2.6 kHz and a little high-pass) */
-    {185.0f, 260.0f, 0.02f, 0.14f, 0.55f, 2600.0f, 1.0f, 0.8f, 0.35f, 0.22f, 0.001f, 0.75f, 0.55f, 0.0f},
+    /* SNARE: a short body and a warm noise (band-pass ~2.1 kHz and a little high-pass) */
+    {185.0f, 260.0f, 0.02f, 0.14f, 0.65f, 2100.0f, 1.0f, 0.85f, 0.2f, 0.22f, 0.001f, 0.75f, 0.55f, 0.0f},
     /* RIM: a knock */
     {780.0f, 800.0f, 0.01f, 0.045f, 0.45f, 1900.0f, 0.6f, 1.0f, 0.0f, 0.03f, 0.0f, 0.35f, 0.45f, 0.0f},
-    /* HATC, HATO: noise, band-pass around 7 kHz (never the top octave's fizz), short and long */
-    {0, 0, 0, 0, 0, 7000.0f, 1.1f, 0.7f, 0.45f, 0.05f, 0.0f, 0.6f, 0.32f, 0.0f},
-    {0, 0, 0, 0, 0, 6800.0f, 1.1f, 0.7f, 0.45f, 0.5f, 0.0f, 0.6f, 0.26f, 0.0f},
+    /* HATC, HATO: noise, band-pass around 6 kHz (little of the top octave's fizz), short and long */
+    {0, 0, 0, 0, 0, 6200.0f, 1.3f, 1.0f, 0.18f, 0.05f, 0.0f, 0.8f, 0.32f, 0.0f},
+    {0, 0, 0, 0, 0, 6000.0f, 1.3f, 1.0f, 0.18f, 0.5f, 0.0f, 0.8f, 0.26f, 0.0f},
     /* SHAKER: a soft swish, rising over 15 ms */
-    {0, 0, 0, 0, 0, 5200.0f, 1.0f, 1.0f, 0.15f, 0.1f, 0.015f, 0.7f, 0.3f, 0.0f},
+    {0, 0, 0, 0, 0, 4800.0f, 1.0f, 1.0f, 0.08f, 0.1f, 0.015f, 0.75f, 0.3f, 0.0f},
     /* TOM, TOMHI: round, a little pitch drop, a breath of noise */
     {92.0f, 135.0f, 0.09f, 0.7f, 0.9f, 900.0f, 1.5f, 1.0f, 0.0f, 0.05f, 0.0f, 0.12f, 0.75f, 0.0f},
     {138.0f, 200.0f, 0.07f, 0.55f, 0.9f, 1300.0f, 1.5f, 1.0f, 0.0f, 0.05f, 0.0f, 0.12f, 0.65f, 0.0f},
     /* BRUSH: a wide, slow swish */
-    {0, 0, 0, 0, 0, 3600.0f, 1.8f, 1.0f, 0.25f, 0.22f, 0.035f, 0.6f, 0.32f, 0.0f},
+    {0, 0, 0, 0, 0, 3000.0f, 1.8f, 1.0f, 0.06f, 0.22f, 0.035f, 0.7f, 0.32f, 0.0f},
     /* CLAP: three quick bursts of band-passed noise, then a tail */
     {0, 0, 0, 0, 0, 1350.0f, 0.9f, 1.0f, 0.1f, 0.17f, 0.0f, 0.8f, 0.45f, 0.0f},
     /* BOOM: a deep impact, 120 Hz falling to 40, long, a low noise wash, into the reverb */
