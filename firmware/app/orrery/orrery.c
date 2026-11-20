@@ -1050,6 +1050,7 @@ static void o_tick_run(int32_t off)
         S.align_req = 0;
         o_align_now();
     }
+    o_keys_tick();                        /* (first: a chord pressed now is what this tick plays) */
     if (tib == 0u)
         o_bar_start();
     if (tib == 2u * O_TPB && S.ch.sus && S.bars_left == S.chord_bars)
@@ -1070,7 +1071,6 @@ static void o_tick_run(int32_t off)
     x = (float)(S.tick - S.flare_tick) / (2.0f * (float)O_TPBAR);
     S.flare = S.nflare && x < 1.0f ? (1.0f - x) * (1.0f - x) : 0.0f;
     o_planets_tick();
-    o_keys_tick();
     {                                     /* glows fade (~0.25 s) */
         float g = 1.0f - S.spt / (0.25f * ORR_SR);
         uint32_t k, j;
@@ -1641,12 +1641,8 @@ static void o_key_event(uint8_t note, uint8_t vel)
                 break;
             }
         o_echo_off(note);
-        if (K.chord) {
-            if (!K.nheld)
-                o_chord_end();
-            else
-                o_reharm();
-        }
+        if (K.chord && !K.nheld)          /* (letting go one by one keeps the chord until the last is up) */
+            o_chord_end();
     }
 }
 static void o_keys_tick(void)
