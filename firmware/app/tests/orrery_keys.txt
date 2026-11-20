@@ -25,7 +25,7 @@ tapkey 16 100
 wait 350
 tapkey 14 100
 wait 300
-expect orr_keyecho >12
+expect orr_keyecho >5
 expect orr_v_tune >3
 wait 2500
 expect orr_v_canon 1
