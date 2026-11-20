@@ -81,6 +81,10 @@ static struct {
     uint32_t conj_bar, runup_tick, flare_tick;
     uint8_t  runup, runup_bars, align_req, nflare, ml, dl;
     float    flare, tension;
+    uint32_t pulse_at;                  /* external clock: the block its last new pulse came in, pulses since */
+    uint16_t pulse_n;
+    uint8_t  pulse_seen;
+    float    ext_spt;
     /* planets, moon */
     o_planet_t pl[ORR_MAX_PLANETS];
     float    moon_glow;
@@ -198,7 +202,15 @@ static void o_name_chord(void)
     uint32_t i = 0;
     for (s = o_pcname(S.ch.root); *s && i < 11u; s++)
         d[i++] = *s;
-    for (s = S.ch.sus ? (S.ch.n > 3 ? "7sus4" : "sus4") : S.ch.suffix; *s && i < 11u; s++)
+    {
+        const char *sus = "sus4";
+        uint32_t k;
+        for (k = 0; k < S.ch.n; k++)
+            if (S.ch.iv[k] == 10 || S.ch.iv[k] == 11)
+                sus = S.ch.iv[k] == 10 ? "7sus4" : "maj7sus4";
+        s = S.ch.sus ? sus : S.ch.suffix;
+    }
+    for (; *s && i < 11u; s++)
         d[i++] = *s;
     if (S.ch.bass != S.ch.root && i < 9u) {
         d[i++] = '/';
@@ -790,6 +802,10 @@ static float o_bpm(void)
     float b = S.p.tempo_bpm > 0.0f ? S.p.tempo_bpm : (float)S.W->bpm;
     return o_clamp(b, 20.0f, 300.0f);
 }
+static void o_set_spt(void)
+{
+    S.spt = (S.p.ext_clock && S.ext_spt > 0.0f) ? S.ext_spt : ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+}
 static uint32_t o_r4(float x, uint32_t lo, uint32_t hi)   /* bars, to a multiple of 4 */
 {
     int32_t b = ((int32_t)(x + 2.0f) / 4) * 4;
@@ -971,7 +987,7 @@ static void o_world_apply(void)
     S.prog = 0;
     S.pidx = 0;
     S.bars_left = 1;
-    S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+    o_set_spt();
     for (k = 0; k < ORR_MAX_PLANETS; k++)
         o_planet_cfg(k, 0);
     o_info(ORR_EV_WORLD, S.world);
@@ -1722,7 +1738,7 @@ void orr_init(uint32_t seed, const orr_params_t *p)
     S.key = S.W->key;
     S.key_pending = O_NOKEY;
     S.last_flare = 9;
-    S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+    o_set_spt();
     S.next_tick = 0.0f;
     S.ml = (uint8_t)(S.p.motion * 3.99f);
     S.prog = 0;                           /* (every world's first progression starts at home) */
@@ -1747,7 +1763,7 @@ void orr_set(const orr_params_t *p)
     o_take(p);
     S.world_next = p ? (uint8_t)(p->world & 7u) : w;
     if (S.world_next == S.world)
-        S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+        o_set_spt();
 }
 void orr_advance(uint32_t n)
 {
@@ -1760,7 +1776,7 @@ void orr_advance(uint32_t n)
         return;
     while (S.next_tick < (float)n) {
         o_tick_run((int32_t)S.next_tick);
-        S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+        o_set_spt();
         S.next_tick += S.spt;
     }
     S.next_tick -= (float)n;
@@ -1768,7 +1784,20 @@ void orr_advance(uint32_t n)
 void orr_tick(void) { o_tick_run((int32_t)S.last_n); }
 void orr_clock_pulse(void)
 {
-    uint32_t i;
+    uint32_t i, now = S.samples - S.last_n;
+    if (S.pulse_seen && now != S.pulse_at) {  /* the tempo from the pulses (for the gates' lengths) */
+        float spt = (float)(now - S.pulse_at) / (4.0f * (float)(S.pulse_n ? S.pulse_n : 1u));
+        if (spt > 20.0f && spt < 2000.0f)
+            S.ext_spt = S.ext_spt > 0.0f ? S.ext_spt + 0.25f * (spt - S.ext_spt) : spt;
+        S.pulse_n = 0;
+        S.pulse_at = now;
+    } else if (!S.pulse_seen) {
+        S.pulse_seen = 1;
+        S.pulse_at = now;
+    }
+    S.pulse_n++;
+    if (S.ext_spt > 0.0f)
+        S.spt = S.ext_spt;
     for (i = 0; i < 4u; i++)
         orr_tick();
 }

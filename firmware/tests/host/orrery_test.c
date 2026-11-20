@@ -382,8 +382,32 @@ static void t_view(void)
     check(!bad, "the view is filled in every world", bad ? "a world's view was incomplete" : "");
 }
 
+/* ---- 11. the external clock: MIDI clock pulses drive it */
+static void t_ext(void)
+{
+    orr_params_t p;
+    orr_view_t v;
+    orr_event_t e;
+    uint32_t b, notes = 0;
+    float acc = 0.0f, per = ORR_SR * 60.0f / (120.0f * 24.0f);   /* 120 bpm of MIDI clock */
+    char d[100];
+    orr_defaults(&p);
+    p.ext_clock = 1;
+    orr_init(51, &p);
+    for (b = 0; b < blocks_for(20.0f); b++) {
+        orr_advance(BLK);
+        acc += (float)BLK;
+        while (acc >= per) { orr_clock_pulse(); acc -= per; }
+        while (orr_pop(&e)) notes += e.kind == ORR_EV_NOTE;
+    }
+    orr_view(&v);
+    snprintf(d, sizeof d, "20 s of 120 bpm clock: bar %u (expect 10), %u notes", v.bar, notes);
+    check(v.bar >= 9u && v.bar <= 10u && notes > 50u, "external clock drives it", d);
+}
+
 int main(void)
 {
+    t_ext();
     t_notes_soon();
     t_chords_and_conj();
     t_align();

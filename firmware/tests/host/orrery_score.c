@@ -165,7 +165,7 @@ int main(int argc, char **argv)
                     nname(nb, e.note);
                     if (e.part == ORR_COMET && !(e.flags & ORR_F_KEY)) {
                         char x[16];
-                        snprintf(x, sizeof x, "%s%s ", step % 4 == 0 ? "" : "", nb);
+                        snprintf(x, sizeof x, "%d:%s ", step, nb);
                         if (strlen(b->comet) + strlen(x) < sizeof b->comet - 1) strcat(b->comet, x);
                         b->ncomet++;
                         if (!seen[e.note]) seen[e.note] = 1, distinct_comet++;
