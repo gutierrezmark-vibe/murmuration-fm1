@@ -37,7 +37,7 @@ USB MIDI out: SUN, PLANETS, MOON, COMET on channels 1-4, drums on 10 (General MI
 To fit: the screen canvas is 240 x 120 (was 240 x 144; the bounce sky and the splash drawn to fit, the orrery screen in
 two 60-row halves), the knob maps and the engine's buffers in the pool, one shared 3.8 KB scratch buffer.
 
-**CI**: run 44789936571 on df9348c green: device build plus all 27 tests (Mighty Arp's 19 with MURMUR_MA_TESTS=1,
+**CI**: run 44791789575 (latest; the demo and emulator numbers are from run 44789936571 on df9348c, the same code but for notes and the description) green: device build plus all 27 tests (Mighty Arp's 19 with MURMUR_MA_TESTS=1,
 v2's 2 with =2, the bounce engine, the sound harness, the composer's own test, and ORRERY's: `app/tests/orrery.txt`
 (boots into ORRERY and plays within 2 s, HOME 2, a world change, REC -> a flare, SAVE + reboot keeps world and knobs,
 PLAY round), `orrery_keys.txt` (a held chord, a tune -> canon), `orrery_parts.txt` (ARP + ENV attack change one part
