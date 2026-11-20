@@ -1,0 +1,30 @@
+# Murmuration 3 emulator check (emulator/tools/listen.mjs --script, times in ms from power-on; 100 s):
+# it plays alone, REC aligns -> a flare, a held chord, a short tune, three world changes, ARP + ENV on a part.
+# node emulator/tools/listen.mjs murmur.fwsc --mhz 240 --seconds 100 --script firmware/tests/emu/check.txt --out DIR
+20000:REC
+20100:REC^
+32000:C4
+32015:E4
+32030:G4
+37000:C4^
+37000:E4^
+37000:G4^
+45000:D4
+45200:D4^
+45400:E4
+45600:E4^
+45800:F#4
+46000:F#4^
+46200:A4
+46600:A4^
+46800:G4
+47200:G4^
+55000:e1:1
+70000:e1:1
+82000:e1:1
+90000:ARP
+90100:ARP^
+91000:ENV
+91100:ENV^
+92000:e2:-40
+96000:e2:40

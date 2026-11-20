@@ -13,6 +13,8 @@
 #define APP_TOUCH                        /* velocity and pressure from the keys (lib/touch.h) */
 #define APP_OVERLOAD                     /* the render ran late: app_overload sheds voices */
 #define APP_SPLASH                       /* the boot screen is app_splash's */
+#define APP_CANVAS_PX (240u * 120u)      /* Murmuration 3: the canvas 240 x 120 (fm1-base's is 240 x 144): 11.5 KB of the
+                                          * pool back for the multi-part engine; every screen draws in bands of 120 */
 
 /* the store: the app's settings and the panel calibration (the platform's), and their flash offsets */
 enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_USER, OBJ_NOBJ };   /* OBJ_USER: the 16 user sounds */

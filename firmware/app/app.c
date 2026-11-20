@@ -16,9 +16,14 @@
 #include "fastmath.h"
 #include "dsp/engine.h"
 #include "bounce.h"                     /* Murmuration 2: the bounce engine (bounce/, an o2 unit) */
+#include "dsp/worlds_sound.h"           /* Murmuration 3: each world's five parts' sounds (an o2 unit) */
+#include "orrery/orrery.h"              /* Murmuration 3: the composer (orrery/, an o2 unit) */
 
 #define SR ENG_SR
 #define NHELD 16
+static orr_macros_t orr_m;               /* Murmuration 3: the composer's macros, the last block's (the form's energy,
+                                          * space, the flare) */
+static void omo_all_off(void);
 
 /* ------------------------------------------------------------- parameters --- */
 enum { P_TONE, P_STRIKE, P_DETUNE, P_VELO,            /* SOUND */
@@ -42,6 +47,9 @@ enum { P_TONE, P_STRIKE, P_DETUNE, P_VELO,            /* SOUND */
        P_GRAV, P_SPIN, P_BNC, P_BALLS,                /* Murmuration 2's BOUNCE (HOME in BOUNCE mode) */
        P_SIZE, P_WIND, P_LEN, P_QUANT,                /* BOUNCE 2 (HOME again) */
        P_SIDES,                                       /* ALGO in BOUNCE mode */
+       P_ENERGY, P_TENSION, P_MOTION, P_OSPACE,       /* Murmuration 3's ORRERY (HOME in ORRERY mode) */
+       P_PLANETS, P_ODRUMS, P_COMETS, P_FORM,         /* ORRERY 2 (HOME again) */
+       P_WORLD,                                       /* ALGO in ORRERY mode: the world, 1..8 */
        NP,
        PX_SPACE = NP,                                 /* HOME's macro: the reverb's mix and length together */
        PX_OPR, PX_OPL, PX_OPW, PX_OPD,                /* OP 1-4: the operator's ratio, level, wave, decay */
@@ -58,7 +66,7 @@ static const char *const WAVE_SHORT[] = {"SINE", "", "", "", "", "", "", "", "SA
 typedef char every_wave_short[sizeof WAVE_SHORT / sizeof WAVE_SHORT[0] == NWAVE ? 1 : -1];
 enum { U_PCT, U_TIME, U_DIV, U_OCT, U_MODE, U_DDIV, U_BPM, U_HZ, U_CHZ, U_SHAPE, U_NUM1, U_RATIO, U_NUM, U_WAVE,
        U_SECS, U_VOICES, U_GLIDE, U_CUT, U_CHORD, U_STRUM, U_KEY, U_SCALE,
-       U_SYNC, U_ONOFF, U_CH, U_CURVE, U_STEPS, U_SPIN, U_SIZE, U_LEN, U_QUANT };
+       U_SYNC, U_ONOFF, U_CH, U_CURVE, U_STEPS, U_SPIN, U_SIZE, U_LEN, U_QUANT, U_WORLD };
 /* CHORDS: what the arp makes of a note (a diatonic chord on it, or its chord's tones as the notes to play from), in
  * a key and a scale */
 enum { CH_OFF, CH_TRIAD, CH_7TH, CH_LUSH, CH_OPEN, CH_TRIAD_T, CH_7TH_T, CH_OMNI_T, NCHORD };
@@ -108,6 +116,12 @@ static const param_t PAR[NP] = {
     {"SIZE", "size", 0, 100, 70, U_SIZE},        {"WIND", "wind", 0, 100, 25, U_PCT},
     {"LENGTH", "length", 0, 100, 48, U_LEN},     {"QUANTIZE", "quantize", 0, 3, 0, U_QUANT},
     {"SIDES", "sides", 3, 8, 5, U_NUM},
+    /* ORRERY (orrery.h takes them as 0..1; PLANETS a count) */
+    {"ENERGY", "energy", 0, 100, 55, U_PCT},     {"TENSION", "tension", 0, 100, 40, U_PCT},
+    {"MOTION", "motion", 0, 100, 45, U_PCT},     {"SPACE", "ospace", 0, 100, 55, U_PCT},
+    {"PLANETS", "planets", 1, 5, 5, U_NUM},      {"DRUMS", "drums", 0, 100, 70, U_PCT},
+    {"COMETS", "comets", 0, 100, 50, U_PCT},     {"FORM", "form", 0, 100, 60, U_PCT},
+    {"WORLD", "world", 0, 7, 0, U_WORLD},
 };
 static const char *const QUANT_NAME[4] = {"OFF", "1/32", "1/16", "1/8"};
 static const uint8_t QUANT_STEPS[4] = {0, 8, 4, 2};   /* grid points a beat (bn_params.quantize) */
@@ -116,7 +130,7 @@ static float len_ms(int32_t v) { return 20.0f * fm_exp2f((float)v * 0.0664386f);
 /* the pages: each button's four knobs */
 enum { PG_HOME, PG_SOUND, PG_ENV, PG_LFO, PG_EDIT, PG_ARP, PG_SEQ, PG_DELAY, PG_REVERB, PG_GLOBAL, PG_CHORUS,
        PG_OP1, PG_OP2, PG_OP3, PG_OP4, PG_VOICE, PG_SOUNDS, PG_FILTER, PG_LFO2, PG_FENV, PG_CHORDS, PG_RESETS, PG_GROOVE,
-       PG_BOUNCE, PG_BOUNCE2, NPAGE };   /* (Murmuration 2: HOME in BOUNCE mode, and HOME again) */   /* EDIT again: OP 1..4; FX: DELAY, REVERB, CHORUS; SEL
+       PG_BOUNCE, PG_BOUNCE2, PG_ORR, PG_ORR2, NPAGE };   /* (Murmuration 2: HOME in BOUNCE mode, and HOME again) */   /* EDIT again: OP 1..4; FX: DELAY, REVERB, CHORUS; SEL
                                                              * again: VOICE */
 typedef struct {
     const char *name;
@@ -148,8 +162,11 @@ static const page_t PAGE[NPAGE] = {
     {"GROOVE", B_SEQ, {P_HUMAN, P_OJUMP, P_VRAND, P_SWING}},       /* SEQ again */
     {"BOUNCE", B_HOME, {P_GRAV, P_SPIN, P_BNC, P_BALLS}},          /* HOME in BOUNCE mode: the bounce screen */
     {"BOUNCE 2", B_HOME, {P_SIZE, P_WIND, P_LEN, P_QUANT}},        /* HOME again */
+    {"ORRERY", B_HOME, {P_ENERGY, P_TENSION, P_MOTION, P_OSPACE}}, /* Murmuration 3: HOME in ORRERY mode */
+    {"ORRERY 2", B_HOME, {P_PLANETS, P_ODRUMS, P_COMETS, P_FORM}}, /* HOME again */
 };
 #define IS_BOUNCE_PAGE(pg) ((pg) == PG_BOUNCE || (pg) == PG_BOUNCE2)
+#define IS_ORR_PAGE(pg) ((pg) == PG_ORR || (pg) == PG_ORR2)
 static const char *const CHORD_NAME[NCHORD] = {"OFF", "TRIAD", "7TH", "LUSH", "OPEN", "TRIAD TONES", "7TH TONES",
                                                "OMNI TONES"};
 /* Nick's voicings, from his Macro MIDI Pad (MacroPicoMIDI): for each degree of the scale, the notes from the key's
@@ -195,11 +212,12 @@ static const char *const RATIO_NAME[8] = {"X1/2", "X1", "X2", "X3", "X4", "X5", 
 static const float RATIO_MUL[8] = {0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f};
 static const char *const CURVE_NAME[4] = {"SOFT", "LINEAR", "HARD", "FIXED"};
 enum { H_OFF, H_HOLD, H_LATCH };
-enum { PL_KEYS, PL_ARP, PL_SEQ, PL_BOUNCE };   /* (Murmuration 2: BOUNCE, the bounce engine, first) */        /* PLAY: the keys alone, the arp, the sequencer (the arp's engine, its steps;
+enum { PL_KEYS, PL_ARP, PL_SEQ, PL_BOUNCE, PL_ORRERY, NPLAY };   /* (Murmuration 3: ORRERY first) */   /* (Murmuration 2: BOUNCE, the bounce engine, first) */        /* PLAY: the keys alone, the arp, the sequencer (the arp's engine, its steps;
                                           * it runs on its own, a held note transposing it) */
-static const char *const PLAY_NAME[4] = {"KEYS", "ARP", "SEQ", "BOUNCE"};
-static uint8_t ma_tests;                 /* the host's Mighty Arp tests (MURMUR_MA_TESTS): Mighty Arp's defaults, ARP
-                                          * first, PLAY without BOUNCE, so its scripts run as written */
+static const char *const PLAY_NAME[NPLAY] = {"KEYS", "ARP", "SEQ", "BOUNCE", "ORRERY"};
+static uint8_t ma_tests;                 /* the host's older tests (MURMUR_MA_TESTS): 1 Mighty Arp's (its defaults, ARP
+                                          * first, PLAY without BOUNCE or ORRERY), 2 Murmuration 2's (BOUNCE first, PLAY
+                                          * BOUNCE -> ARP -> SEQ -> KEYS), so their scripts run as written; 0 as it boots */
 static const char *const HOLD_NAME[3] = {"NO HOLD", "HOLD", "LATCH"};
 
 /* ----------------------------------------------------------------- sounds --- */
@@ -445,10 +463,18 @@ static uint32_t preset_wave(const preset_t *pr)
 }
 
 /* --------------------------------------------------------------- settings --- */
-/* "MUR2": Murmuration 2's settings record (another magic, or size: the settings as new; so a Mighty Arp save, "MARL",
- * or a Murmuration v1 save, "MUR1", is never misread) */
-#define SET_MAGIC 0x3252554Du
+/* "MUR3": Murmuration 3's settings record (another magic, or size: the settings as new; so a Mighty Arp save, "MARL",
+ * a Murmuration v1 save, "MUR1", or a v2 one, "MUR2", is never misread) */
+#define SET_MAGIC 0x3352554Du
 #define SEQ_N 32u                        /* the sequence's steps, at most (LENGTH plays the first of them) */
+#define NPART 5u                         /* ORRERY's parts: SUN, PLANETS, MOON, COMET, DRUMS */
+#define NSOUNDP_ 28u                     /* SOUND_P's count (checked below) */
+#define PS_WORLD 0xFEu                   /* a part's sound: its world's own (worlds_sound.c), the knobs turned on top */
+typedef struct {                         /* a part's sound: what preset_load sets, the knobs SOUND_P lists */
+    uint8_t preset, rsv;                 /* preset: a factory sound, or PS_WORLD */
+    int16_t p[NSOUNDP_];
+    uint8_t op_ratio[4], op_level[4], op_wave[4], op_decay[4];
+} part_snd_t;
 #define SEQ_REST 0xFFu
 typedef struct {
     uint32_t magic;
@@ -462,6 +488,13 @@ typedef struct {
     uint8_t seq_note[SEQ_N], seq_vel[SEQ_N];   /* the sequence: each step's note (SEQ_REST: a rest), velocity 1..127 */
     uint8_t rnd_base, rnd_gain16;        /* a RANDOM roll playing: its factory sound and level, */
     uint16_t rnd_name;                   /* and its name */
+    /* Murmuration 3: ORRERY's five parts' sounds (SUN, PLANETS, MOON, COMET, DRUMS). The selected part's (part) is the
+     * one in p[], op_*[] and preset above (so every synth page edits it as it always did); the others wait here
+     * (part_snd[part] itself is stale while selected). part_world: the world their sounds came from */
+    uint8_t part, part_world;
+    uint8_t sel_world;                   /* the selected part's sound is its world's (PS_WORLD), knobs turned on top */
+    uint8_t rsv3;
+    part_snd_t part_snd[NPART];
 } settings_t;
 static settings_t set;
 static uint8_t set_dirty;                /* changed since the last save: SAVE is lit */
@@ -475,10 +508,11 @@ static const uint8_t SOUND_P[] = {P_TONE, P_STRIKE, P_DETUNE, P_VELO, P_ATTACK, 
                                   P_GLIDE, P_CUTOFF, P_RES, P_FENV, P_FDEC, P_PWM, P_LFOCUT, P_FATT, P_FSUS,
                                   P_FREL, P_KEYTRK};
 #define NSOUNDP (sizeof SOUND_P)
+typedef char nsoundp_is_its[NSOUNDP == NSOUNDP_ ? 1 : -1];
 #define NUSER 16u
-#define USER_MAGIC 0x3255554Du           /* "MUU2": every knob (user_t); another magic, or size: an empty bank (Murmuration
-                                          * 2's own: Mighty Arp's "MAUC" bank is never read) */
-typedef char np_is_maucs[NP == 66u ? 1 : -1];   /* a knob added: bump USER_MAGIC (and SET_MAGIC) */
+#define USER_MAGIC 0x3355554Du           /* "MUU3": every knob (user_t); another magic, or size: an empty bank (Murmuration
+                                          * 3's own: Mighty Arp's "MAUC" and v2's "MUU2" banks are never read) */
+typedef char np_is_muu3s[NP == 75u ? 1 : -1];   /* a knob added: bump USER_MAGIC (and SET_MAGIC) */
 typedef struct {
     uint8_t used, base;
     uint8_t whole;                       /* it kept everything; one from an older bank its sound only */
@@ -499,6 +533,7 @@ typedef char users_fit_the_store[sizeof users <= PLAT_STORE_MAX ? 1 : -1];
 #define NRND 8u
 #define RND0 (NPRESET + NUSER)
 static user_t rnds[NRND];
+static uint8_t users_raw[sizeof users];  /* a bank as the flash has it: app_init's read, FACTORY's blank (one scratch) */
 static uint32_t nrnd;
 
 
@@ -522,7 +557,8 @@ static float rev_secs(int32_t v) { return 0.5f * fm_exp2f((float)v * 0.0490689f)
 
 /* ---------------------------------------------------------- notes and arp --- */
 /* the keys' events, main loop -> render (one writer, one reader) */
-enum { KEV_ON, KEV_OFF, KEV_ALLOFF, KEV_TAP, KEV_SHAKE, KEV_CLEARKEYS };   /* SHAKE, CLEARKEYS: BOUNCE's REC and
+enum { KEV_ON, KEV_OFF, KEV_ALLOFF, KEV_TAP, KEV_SHAKE, KEV_CLEARKEYS, KEV_ALIGN, KEV_WORLD };   /* ALIGN, WORLD:
+                                                                            * ORRERY's REC and ALGO (Murmuration 3) */   /* SHAKE, CLEARKEYS: BOUNCE's REC and
                                                                             * held SAVE */   /* TAP: a step written on SEQ, heard once */
 #define EVQ_N 64u
 static volatile uint32_t evq[EVQ_N];
@@ -681,6 +717,13 @@ static void sound_name(uint32_t n, char *t)   /* sound n's name: a factory sound
 static void sound_title(uint32_t n, char *t)
 {
     uint32_t i;
+    if (n == set.preset && set.sel_world) {   /* Murmuration 3: the selected part on its world's sound: its name */
+        const char *b = ws_world(set.part_world)->part_name[set.part % NPART];
+        for (i = 0; b && b[i] && i < 15u; i++)
+            t[i] = b[i];
+        t[i] = 0;
+        return;
+    }
     sound_name(n, t);
     if (n >= NPRESET && n - NPRESET < NUSER && users.u[n - NPRESET].used && users.u[n - NPRESET].name)
         for (i = 0; (t[i] = t[i + 4u]) != 0; i++)
@@ -1223,6 +1266,7 @@ static void humanized(void)              /* the step HUMANIZE held back, now */
 /* ---- Murmuration 2: the bounce engine, ticked at 1 kHz from the render; its notes played as the arp's (the engine,
  * USB MIDI out, the screen's notes) at the sample their millisecond falls on */
 #define BN_SEED 6876u
+#define ORR_SEED 0x0A11E5u                /* Murmuration 3's composer (orr_init) */
 static bn_params bnp;                    /* the knobs as the engine takes them (the render's) */
 static uint32_t bn_frac;                 /* samples into the millisecond, x 1000 */
 static bn_event bq[16];                  /* the notes due this millisecond */
@@ -1325,6 +1369,11 @@ static void note_down(int32_t note, uint32_t vel, uint32_t by, uint32_t ch)   /*
     uint32_t i, was;
     if (note < 0 || note > 127)
         return;
+    if (arp_on_now == PL_ORRERY) {       /* ORRERY: a key (or a MIDI note) to the composer: a chord re-harmonizes, a
+                                          * tune becomes a canon, a tap the key centre (it echoes the key itself) */
+        orr_key_down((uint8_t)note, (uint8_t)clamp((int32_t)vel_curve(vel), 1, 127));
+        return;
+    }
     if (arp_on_now == PL_BOUNCE) {       /* BOUNCE: a key (or a MIDI note) drops a ball that sings it */
         bn_drop((uint8_t)note);
         return;
@@ -1367,6 +1416,10 @@ static void note_up(int32_t note, uint32_t by, uint32_t ch)   /* let go by one o
 {
     if (note < 0 || note > 127)
         return;
+    if (arp_on_now == PL_ORRERY) {
+        orr_key_up((uint8_t)note);
+        return;
+    }
     if (by == DN_MIDI) {
         if (!(midi_down[note] >> (ch & 15u) & 1u))
             return;
@@ -1494,6 +1547,12 @@ static void modes_follow(void)
                 midi_note((uint32_t)held[i], held_vel[i]);
     }
     if (set.arp_on != arp_on_now) {
+        if (arp_on_now == PL_ORRERY) {   /* leaving ORRERY: the composer's keys forgotten, its MIDI notes ended */
+            orr_keys_clear();
+            omo_all_off();
+        }
+        if (set.arp_on == PL_ORRERY)     /* coming back: the pad's chord struck again */
+            orr_restrike();
         arp_on_now = set.arp_on;
         eng_release_all();               /* every note let go into its release */
         out_all_off();
@@ -1553,6 +1612,8 @@ static void ext_tick(void)               /* a MIDI clock in */
         ext_sc0 = sample_clock;
     ext_cnt++;
     ext_last = sample_clock;
+    if (ext_run && arp_on_now == PL_ORRERY)
+        orr_clock_pulse();               /* ORRERY: the composer's clock from MIDI clock in */
     if (ext_run)
         on_tick();
 }
@@ -1624,6 +1685,11 @@ static void events_in(void)
         case KEV_SHAKE:                   /* BOUNCE's REC */
             bn_shake();
             break;
+        case KEV_ALIGN:                   /* ORRERY's REC */
+            orr_align();
+            break;
+        case KEV_WORLD:                   /* ORRERY's ALGO: orr_set carries it (it takes over at the next bar) */
+            break;
         case KEV_CLEARKEYS:               /* BOUNCE: SAVE held, the key balls gone */
             bn_clear_keys();
             break;
@@ -1678,65 +1744,192 @@ static float sound_gain(const preset_t *pr)
     return set.p[P_VOICES] == V_POLY && g > POLY_GAIN_MAX ? POLY_GAIN_MAX : g;
 }
 
+/* a sound's knobs (p: a whole knob set, read by P_*), OP 1-4's (opr, opl, opw, opd) on its base sound, as the engine
+ * takes them; the effects from p too (gain: the caller's) */
+static void knobs_eng(const int16_t *p, const uint8_t *opr, const uint8_t *opl, const uint8_t *opw, const uint8_t *opd,
+                      const eng_sound_t *base, eng_sound_t *snd, eng_params_t *ep)
+{
+    uint32_t k;
+    float beat = tick_samples() * 24.0f, v = (float)p[P_VIB] / 100.0f;
+    *snd = *base;
+    for (k = 0; k < 4u; k++) {
+        snd->op[k].ratio = OP_RATIO[opr[k] < N_OPRATIO ? opr[k] : 1u];
+        snd->op[k].lvl = (float)opl[k] / 100.0f;
+        snd->op[k].wave = opw[k];
+        snd->op[k].dec = knob_secs(opd[k]);
+    }
+    snd->mono = (uint8_t)p[P_VOICES];    /* (engine.h: 0 poly, 1 mono, 2 legato) */
+    snd->glide = glide_secs(p[P_GLIDE]);
+    ep->gain = 1.0f;
+    ep->tone = fm_exp2f(((float)p[P_TONE] - 50.0f) / 25.0f);   /* x0.25 .. x4 */
+    ep->strike = (float)p[P_STRIKE] / 50.0f;
+    ep->detune = (float)p[P_DETUNE] / 100.0f;
+    ep->velo = (float)p[P_VELO] / 100.0f;
+    ep->att = knob_secs(p[P_ATTACK]);
+    ep->dec = knob_secs(p[P_DECAY]);
+    ep->sus = (float)p[P_SUSTAIN] / 100.0f;
+    ep->rel = knob_secs(p[P_RELEASE]);
+    ep->alg = (uint8_t)p[P_ALGO];
+    ep->fb = (uint8_t)p[P_FDBK];
+    ep->wave = 0xFFu;                    /* each operator its own (MOD WAVE sets the modulators', op_wave) */
+    ep->ratio = RATIO_MUL[p[P_RATIO]];
+    ep->lfo_hz = lfo_hz(p[P_LRATE]);
+    ep->lfo_shape = (uint8_t)p[P_LSHAPE];
+    ep->vib = v * v + modwheel * 0.5f;   /* up to a semitone; the mod wheel adds half */
+    ep->trem = (float)p[P_TREM] / 100.0f;
+    ep->bend = bend;
+    ep->chorus = (float)p[P_CHORUS] / 100.0f;
+    ep->chorus_hz = 0.1f * fm_exp2f((float)p[P_CRATE] * 0.0564386f);   /* 0.1 .. 5 Hz */
+    ep->chorus_depth = 20.0f + (float)p[P_CDEPTH] * 2.3f;             /* samples: 0.5 .. 5.7 ms */
+    ep->dly_samples = beat * DDIV_BEATS[p[P_DTIME]];
+    while (ep->dly_samples > ENG_DLY_MAX)   /* longer than the line at a slow tempo: half, still in time */
+        ep->dly_samples *= 0.5f;
+    ep->dly_fb = (float)p[P_DFDBK] / 100.0f;
+    ep->dly_mix = (float)p[P_DMIX] / 100.0f;
+    ep->dly_width = (float)p[P_WIDTH] / 100.0f;
+    ep->rev_mix = (float)p[P_RMIX] / 100.0f * 0.6f;
+    ep->rev_secs = rev_secs(p[P_RLEN]);
+    ep->rev_dark = (float)p[P_RDARK] / 100.0f;
+    ep->shimmer = (float)p[P_SHIMMER] / 100.0f;
+    ep->filter = (uint8_t)(p[P_CUTOFF] < 100 || p[P_FENV] || p[P_LFOCUT]);   /* open and still: off */
+    ep->cut = 4.9069f + (float)p[P_CUTOFF] * 0.0923f;                 /* log2 Hz */
+    ep->res = (float)p[P_RES] / 100.0f * 0.95f;
+    ep->env = (float)p[P_FENV] / 100.0f * 8.0f;                       /* up to 8 octaves */
+    ep->fatt = knob_secs(p[P_FATT]) * (p[P_FATT] > 0);
+    ep->fdec = knob_secs(p[P_FDEC]);
+    ep->fsus = (float)p[P_FSUS] / 100.0f;
+    ep->frel = knob_secs(p[P_FREL]);
+    ep->keytrack = (float)p[P_KEYTRK] / 100.0f;
+    ep->lfo_cut = (float)p[P_LFOCUT] / 100.0f * 3.0f;                 /* up to 3 octaves */
+    ep->pwm = (float)p[P_PWM] / 100.0f;
+}
+
+static int orr_engine(uint32_t n);       /* Murmuration 3: ORRERY's parts (below, by the worlds); 1 = done */
 static void engine_params(uint32_t n)    /* the knobs, as the engine takes them */
 {
     static eng_sound_t snd;              /* the sound with OP 1-4's settings on it */
-    const preset_t *pr = cur_preset();
     eng_params_t ep;
-    uint32_t k;
-    snd = pr->s;
-    for (k = 0; k < 4u; k++) {
-        snd.op[k].ratio = OP_RATIO[set.op_ratio[k] < N_OPRATIO ? set.op_ratio[k] : 1u];
-        snd.op[k].lvl = (float)set.op_level[k] / 100.0f;
-        snd.op[k].wave = set.op_wave[k];
-        snd.op[k].dec = knob_secs(set.op_decay[k]);
-    }
-    snd.mono = (uint8_t)set.p[P_VOICES];   /* (engine.h: 0 poly, 1 mono, 2 legato) */
-    snd.glide = glide_secs(set.p[P_GLIDE]);
-    ep.gain = sound_gain(pr);
-    float beat = tick_samples() * 24.0f, v = (float)set.p[P_VIB] / 100.0f;
-    ep.tone = fm_exp2f(((float)set.p[P_TONE] - 50.0f) / 25.0f);   /* x0.25 .. x4 */
-    ep.strike = (float)set.p[P_STRIKE] / 50.0f;
-    ep.detune = (float)set.p[P_DETUNE] / 100.0f;
-    ep.velo = (float)set.p[P_VELO] / 100.0f;
-    ep.att = knob_secs(set.p[P_ATTACK]);
-    ep.dec = knob_secs(set.p[P_DECAY]);
-    ep.sus = (float)set.p[P_SUSTAIN] / 100.0f;
-    ep.rel = knob_secs(set.p[P_RELEASE]);
-    ep.alg = (uint8_t)set.p[P_ALGO];
-    ep.fb = (uint8_t)set.p[P_FDBK];
-    ep.wave = 0xFFu;                     /* each operator its own (MOD WAVE sets the modulators', op_wave) */
-    ep.ratio = RATIO_MUL[set.p[P_RATIO]];
-    ep.lfo_hz = lfo_hz(set.p[P_LRATE]);
-    ep.lfo_shape = (uint8_t)set.p[P_LSHAPE];
-    ep.vib = v * v + modwheel * 0.5f;    /* up to a semitone; the mod wheel adds half */
-    ep.trem = (float)set.p[P_TREM] / 100.0f;
-    ep.bend = bend;
-    ep.chorus = (float)set.p[P_CHORUS] / 100.0f;
-    ep.chorus_hz = 0.1f * fm_exp2f((float)set.p[P_CRATE] * 0.0564386f);   /* 0.1 .. 5 Hz */
-    ep.chorus_depth = 20.0f + (float)set.p[P_CDEPTH] * 2.3f;             /* samples: 0.5 .. 5.7 ms */
-    ep.dly_samples = beat * DDIV_BEATS[set.p[P_DTIME]];
-    while (ep.dly_samples > ENG_DLY_MAX)    /* longer than the line at a slow tempo: half, still in time */
-        ep.dly_samples *= 0.5f;
-    ep.dly_fb = (float)set.p[P_DFDBK] / 100.0f;
-    ep.dly_mix = (float)set.p[P_DMIX] / 100.0f;
-    ep.dly_width = (float)set.p[P_WIDTH] / 100.0f;
-    ep.rev_mix = (float)set.p[P_RMIX] / 100.0f * 0.6f;
-    ep.rev_secs = rev_secs(set.p[P_RLEN]);
-    ep.rev_dark = (float)set.p[P_RDARK] / 100.0f;
-    ep.shimmer = (float)set.p[P_SHIMMER] / 100.0f;
-    ep.filter = (uint8_t)(set.p[P_CUTOFF] < 100 || set.p[P_FENV] || set.p[P_LFOCUT]);   /* open and still: off */
-    ep.cut = 4.9069f + (float)set.p[P_CUTOFF] * 0.0923f;                 /* log2 Hz */
-    ep.res = (float)set.p[P_RES] / 100.0f * 0.95f;
-    ep.env = (float)set.p[P_FENV] / 100.0f * 8.0f;                       /* up to 8 octaves */
-    ep.fatt = knob_secs(set.p[P_FATT]) * (set.p[P_FATT] > 0);
-    ep.fdec = knob_secs(set.p[P_FDEC]);
-    ep.fsus = (float)set.p[P_FSUS] / 100.0f;
-    ep.frel = knob_secs(set.p[P_FREL]);
-    ep.keytrack = (float)set.p[P_KEYTRK] / 100.0f;
-    ep.lfo_cut = (float)set.p[P_LFOCUT] / 100.0f * 3.0f;                 /* up to 3 octaves */
-    ep.pwm = (float)set.p[P_PWM] / 100.0f;
+    if (orr_engine(n))                   /* ORRERY: the five parts, each its own sound (or the selected part's sound
+                                          * from its world, in the other modes) */
+        return;
+    knobs_eng(set.p, set.op_ratio, set.op_level, set.op_wave, set.op_decay, &cur_preset()->s, &snd, &ep);
+    ep.gain = sound_gain(cur_preset());
     eng_set(&snd, &ep, n);
+}
+
+/* ---- Murmuration 3: the composer (orrery/orrery.c), a block at a time: the knobs in, its clock over the block, its
+ * events played at their samples (the parts' notes, the drums), the macros to the sound; its notes out over USB MIDI
+ * too (SUN, PLANETS, MOON, COMET on channels 1-4, the drums on 10, General MIDI's drum notes) */
+#define OQ_N 32u                         /* (a block is 5.8 ms: a handful at most; the rest wait for the next) */
+static orr_event_t oq[OQ_N];             /* the block's events, in time order */
+static uint32_t oqn, oqi;
+static orr_params_t orp;
+static volatile uint32_t orr_notes, orr_part_n[ORR_NPARTS], orr_flares, orr_chords, orr_keyecho;   /* (GLOBAL, tests) */
+static const uint8_t GM_DRUM[ORR_NDRUMS] = {36, 38, 37, 42, 46, 70, 45, 50, 40, 39, 49};
+#define OMO_N 32u
+static struct { uint8_t on, note, ch; uint32_t end; } omo[OMO_N];   /* MIDI notes out sounding (end 0: held) */
+static void orr_params(void)             /* the knobs as the composer takes them */
+{
+    orp.energy = (float)set.p[P_ENERGY] / 100.0f;
+    orp.tension = (float)set.p[P_TENSION] / 100.0f;
+    orp.motion = (float)set.p[P_MOTION] / 100.0f;
+    orp.space = (float)set.p[P_OSPACE] / 100.0f;
+    orp.planets = (float)(set.p[P_PLANETS] - 1) / 4.0f;
+    orp.drums = (float)set.p[P_ODRUMS] / 100.0f;
+    orp.comets = (float)set.p[P_COMETS] / 100.0f;
+    orp.form = (float)set.p[P_FORM] / 100.0f;
+    orp.tempo_bpm = sync_now && ext_bpm_x10 ? (float)ext_bpm_x10 / 10.0f : (float)set.p[P_TEMPO];
+    orp.world = (uint8_t)(set.p[P_WORLD] & 7);
+    orp.octave = set.octave;
+    orp.ext_clock = sync_now;
+}
+static void omo_off(uint32_t i)
+{
+    plat_midi_send(0x08u | (0x80u | omo[i].ch) << 8 | (uint32_t)omo[i].note << 16, TO_USB);
+    omo[i].on = 0;
+}
+static void omo_on(uint32_t ch, uint32_t note, uint32_t vel, uint32_t end)
+{
+    uint32_t i, old = 0;
+    for (i = 0; i < OMO_N; i++)          /* the same note on the channel: ended first */
+        if (omo[i].on && omo[i].ch == ch && omo[i].note == note)
+            omo_off(i);
+    for (i = 0; i < OMO_N && omo[i].on; i++)
+        ;
+    if (i == OMO_N) {                    /* all sounding: the oldest timed one (else the first) ends */
+        for (i = 0; i < OMO_N && !omo[i].end; i++)
+            ;
+        old = i < OMO_N ? i : 0u;
+        omo_off(old);
+        i = old;
+    }
+    omo[i].on = 1;
+    omo[i].ch = (uint8_t)ch;
+    omo[i].note = (uint8_t)note;
+    omo[i].end = end ? end : 0u;
+    plat_midi_send(0x09u | (0x90u | ch) << 8 | note << 16 | vel << 24, TO_USB);
+}
+static void omo_all_off(void)
+{
+    uint32_t i;
+    for (i = 0; i < OMO_N; i++)
+        if (omo[i].on)
+            omo_off(i);
+}
+static void orr_fire(const orr_event_t *e)   /* (rend_i: where in the block) */
+{
+    uint32_t now = sample_clock + rend_i, i;
+    switch (e->kind) {
+    case ORR_EV_NOTE:
+        if (e->part >= ENG_NVPART)
+            break;
+        eng_note_on_part(e->part, e->note, e->vel ? e->vel : 1u, e->gate, e->pan);
+        orr_notes = orr_notes + 1u;
+        orr_part_n[e->part] = orr_part_n[e->part] + 1u;
+        if (e->flags & ORR_F_KEY)
+            orr_keyecho = orr_keyecho + 1u;
+        omo_on(e->part, e->note & 127u, e->vel ? e->vel : 1u, e->gate > 0 ? (now + (uint32_t)e->gate) | 1u : 0u);
+        break;
+    case ORR_EV_OFF:
+        eng_note_off_part(e->part, e->note == ORR_ALL_NOTES ? -1 : (int32_t)e->note);
+        for (i = 0; i < OMO_N; i++)
+            if (omo[i].on && omo[i].ch == e->part && (e->note == ORR_ALL_NOTES || omo[i].note == e->note))
+                omo_off(i);
+        break;
+    case ORR_EV_DRUM:
+        if (e->drum >= ORR_NDRUMS)
+            break;
+        eng_drum(e->drum, e->vel ? e->vel : 1u, e->pan);
+        orr_part_n[ORR_DRUMS] = orr_part_n[ORR_DRUMS] + 1u;
+        omo_on(9u, GM_DRUM[e->drum], e->vel ? e->vel : 1u, (now + 2205u) | 1u);   /* (50 ms, channel 10) */
+        break;
+    case ORR_EV_FLARE:
+        orr_flares = orr_flares + 1u;
+        break;
+    case ORR_EV_CHORD:
+        orr_chords = orr_chords + 1u;
+        break;
+    default:
+        break;
+    }
+}
+static void orr_block(uint32_t n)        /* ORRERY, before the block's samples: its events due in it */
+{
+    orr_params();
+    orr_set(&orp);
+    orr_advance(n);
+    orr_macros(&orr_m);
+    eng_macros(orr_m.flare, orr_m.tension);
+    oqn = oqi = 0;
+    while (oqn < OQ_N && orr_pop(&oq[oqn]))
+        oqn++;
+}
+static void omo_due(uint32_t n)          /* the MIDI notes whose time is up (at the block's end) */
+{
+    uint32_t i;
+    for (i = 0; i < OMO_N; i++)
+        if (omo[i].on && omo[i].end && (int32_t)(sample_clock + n - omo[i].end) >= 0)
+            omo_off(i);
 }
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
@@ -1756,6 +1949,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         bounce_params();
         bn_set(&bnp);
     }
+    oqn = oqi = 0;
+    if (arp_on_now == PL_ORRERY)         /* ORRERY: the composer's events due in this block */
+        orr_block(n);
     for (i = 0; i < n; i++)
         buf_l[i] = buf_r[i] = 0.0f;
     for (i = 0; i < n; i++) {            /* the clock, a sample at a time; the voices rendered up to each event */
@@ -1776,6 +1972,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             ev |= 4u;
         if (strum_wait > 0 && --strum_wait == 0)
             ev |= 8u;
+        if (oqi < oqn && oq[oqi].offset <= i)
+            ev |= 32u;
         if (!ev)
             continue;
         eng_voices(buf_l, buf_r, seg, i);
@@ -1791,6 +1989,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             arp_step();
         if (ev & 16u)
             bounce_play();
+        while (oqi < oqn && oq[oqi].offset <= i)   /* ORRERY: the composer's, at their samples */
+            orr_fire(&oq[oqi++]);
         if (ev & 1u)
             on_tick();
     }
@@ -1800,6 +2000,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         bn_view_at = w;
         bn_view_req = 0;
     }
+    rend_i = n - 1u;
+    while (oqi < oqn)                    /* (any past the block's end: now) */
+        orr_fire(&oq[oqi++]);
+    omo_due(n);
     eng_voices(buf_l, buf_r, seg, n);
     if (eng_out(buf_l, buf_r, lr, n, gain))   /* a bad number: silence, then everything starts clean */
         dsp_resets = dsp_resets + 1u;
@@ -1977,6 +2181,7 @@ static void preset_load(uint32_t p)
     const preset_t *pr;
     int all = p >= NPRESET && p < RND0;  /* a USER preset: saved on purpose, all of it */
     uint32_t i;
+    set.sel_world = 0;                   /* (Murmuration 3: a sound chosen, no longer the world's) */
     if (all) {                           /* the arp's settings replaced: what it had queued under the old goes, and
                                           * what the old still sounds (the effects' tails ring on) */
         arp_cancel();
@@ -2029,6 +2234,366 @@ static void preset_load(uint32_t p)
     voice_load(pr);                      /* last: the filter's envelope follows this sound's amp envelope */
     fx_kind(pr->cat, set.p);
     fx_own(pr->name, set.p);
+}
+
+/* ---- Murmuration 3: ORRERY's parts. The selected part's sound is the one the pages edit (set.p, set.op_*,
+ * set.preset); the others wait in set.part_snd. Selecting another swaps them (under the render's lock) */
+static const char *const PART_NAME[NPART] = {"SUN", "PLANETS", "MOON", "COMET", "DRUMS"};
+static void part_stash(part_snd_t *d)    /* the sound in set -> d */
+{
+    uint32_t i;
+    d->preset = set.sel_world ? (uint8_t)PS_WORLD : (uint8_t)(cur_preset() - PRESET);   /* (a USER preset or a RANDOM
+                                                     * roll: the factory sound it began from; every knob it set comes
+                                                     * along below) */
+    for (i = 0; i < NSOUNDP; i++)
+        d->p[i] = set.p[SOUND_P[i]];
+    for (i = 0; i < 4u; i++) {
+        d->op_ratio[i] = set.op_ratio[i];
+        d->op_level[i] = set.op_level[i];
+        d->op_wave[i] = set.op_wave[i];
+        d->op_decay[i] = set.op_decay[i];
+    }
+}
+static void part_unstash(const part_snd_t *d)   /* d -> the sound in set */
+{
+    uint32_t i;
+    set.sel_world = (uint8_t)(d->preset == PS_WORLD);
+    if (!set.sel_world)
+        set.preset = d->preset;          /* (the world's: set.preset stays, a sound the rest still knows) */
+    for (i = 0; i < NSOUNDP; i++)
+        set.p[SOUND_P[i]] = (int16_t)clamp(d->p[i], PAR[SOUND_P[i]].lo, PAR[SOUND_P[i]].hi);
+    for (i = 0; i < 4u; i++) {
+        set.op_ratio[i] = d->op_ratio[i];
+        set.op_level[i] = d->op_level[i];
+        set.op_wave[i] = d->op_wave[i];
+        set.op_decay[i] = d->op_decay[i];
+    }
+}
+static int part_ok(const part_snd_t *d)  /* a saved part's sound in range (else the settings as new) */
+{
+    uint32_t i;
+    if (d->preset >= NPRESET && d->preset != PS_WORLD)   /* (a factory one or the world's, edited: never a USER slot
+                                                          * or a roll) */
+        return 0;
+    for (i = 0; i < NSOUNDP; i++)
+        if (d->p[i] < PAR[SOUND_P[i]].lo || d->p[i] > PAR[SOUND_P[i]].hi)
+            return 0;
+    for (i = 0; i < 4u; i++)
+        if (d->op_ratio[i] >= N_OPRATIO || d->op_level[i] > 100u || d->op_wave[i] >= NWAVE || d->op_decay[i] > 100u)
+            return 0;
+    return 1;
+}
+static void part_select(uint32_t k)      /* (the caller holds the lock) */
+{
+    k %= NPART;
+    if (k == set.part)
+        return;
+    part_stash(&set.part_snd[set.part]);
+    set.part = (uint8_t)k;
+    part_unstash(&set.part_snd[k]);
+}
+
+/* ---- the worlds' sounds (worlds_sound.c) under the parts. A part on its world's sound (PS_WORLD) plays exactly what
+ * worlds_sound voiced, with ENERGY on it (ws_part); a knob the player turned (its value no longer the world's, as
+ * world_knobs read it) takes over that one thing. The knobs show the world's sound as near as they can (eng_knobs, the
+ * knobs' formulas backwards). A part given a factory sound (PRESETS) plays it from its knobs, as the other modes do.
+ * The DRUMS part has no voices: its SOUND page's TONE, STRIKE (drive), DETUNE (tune) and ENV's DECAY move the world's
+ * kit; its knobs start as DRUM_BASE's */
+#define DRUM_BASE "FM KICK"
+static part_snd_t wknob[NPART];          /* the world's sounds as knobs: what an untouched knob shows */
+static int16_t wfx[NFXP];                /* the world's effects as knobs (at SPACE 50 %) */
+static uint8_t wknob_of = 0xFFu;         /* the world they were read from */
+static int16_t kclamp(uint32_t p, float v)
+{
+    return (int16_t)clamp((int32_t)(v + (v >= 0.0f ? 0.5f : -0.5f)), PAR[p].lo, PAR[p].hi);
+}
+static float secs_knob(float s) { return 7.5257f * fm_log2f(fm_maxf(s, 0.001f) * 1000.0f); }   /* knob_secs back */
+static void eng_knobs(const eng_sound_t *sn, const eng_params_t *e, part_snd_t *d)   /* the engine's -> knobs */
+{
+    static int16_t t[NP];
+    uint32_t i, k, best;
+    for (i = 0; i < NP; i++)
+        t[i] = set.p[i];
+    t[P_TONE] = kclamp(P_TONE, 50.0f + 25.0f * fm_log2f(fm_maxf(e->tone, 0.01f)));
+    t[P_STRIKE] = kclamp(P_STRIKE, e->strike * 50.0f);
+    t[P_DETUNE] = kclamp(P_DETUNE, e->detune * 100.0f);
+    t[P_VELO] = kclamp(P_VELO, e->velo * 100.0f);
+    t[P_ATTACK] = kclamp(P_ATTACK, secs_knob(e->att));
+    t[P_DECAY] = kclamp(P_DECAY, secs_knob(e->dec));
+    t[P_SUSTAIN] = kclamp(P_SUSTAIN, e->sus * 100.0f);
+    t[P_RELEASE] = kclamp(P_RELEASE, secs_knob(e->rel));
+    t[P_LRATE] = kclamp(P_LRATE, fm_log2f(fm_maxf(e->lfo_hz, 0.05f) / 0.05f) / 0.0864386f);
+    t[P_LSHAPE] = (int16_t)(e->lfo_shape < LFO_NSHAPE ? e->lfo_shape : 0);
+    t[P_VIB] = kclamp(P_VIB, 100.0f * fm_sqrtf(fm_maxf(e->vib, 0.0f)));
+    t[P_TREM] = kclamp(P_TREM, e->trem * 100.0f);
+    t[P_ALGO] = (int16_t)(e->alg & 7u);
+    t[P_FDBK] = (int16_t)(e->fb & 7u);
+    for (k = 1, best = 0; k < 8u; k++)
+        if (fm_fabsf(RATIO_MUL[k] - e->ratio) < fm_fabsf(RATIO_MUL[best] - e->ratio))
+            best = k;
+    t[P_RATIO] = (int16_t)best;
+    t[P_VOICES] = (int16_t)(sn->mono <= 2u ? sn->mono : 0u);
+    t[P_GLIDE] = (int16_t)(sn->glide > 0.0f ? clamp((int32_t)(10.0343f * fm_log2f(sn->glide / 0.002f) + 0.5f), 1, 100) : 0);
+    if (e->filter) {
+        t[P_CUTOFF] = kclamp(P_CUTOFF, (e->cut - 4.9069f) / 0.0923f);
+        t[P_RES] = kclamp(P_RES, e->res / 0.95f * 100.0f);
+        t[P_FENV] = kclamp(P_FENV, e->env * 12.5f);
+        t[P_LFOCUT] = kclamp(P_LFOCUT, e->lfo_cut / 3.0f * 100.0f);
+    } else {
+        t[P_CUTOFF] = 100;
+        t[P_RES] = t[P_FENV] = t[P_LFOCUT] = 0;
+    }
+    t[P_FDEC] = kclamp(P_FDEC, secs_knob(e->fdec));
+    t[P_FATT] = (int16_t)(e->fatt > 0.0f ? clamp(kclamp(P_FATT, secs_knob(e->fatt)), 1, 100) : 0);
+    t[P_FSUS] = kclamp(P_FSUS, e->fsus * 100.0f);
+    t[P_FREL] = kclamp(P_FREL, secs_knob(e->frel));
+    t[P_KEYTRK] = kclamp(P_KEYTRK, e->keytrack * 100.0f);
+    t[P_PWM] = kclamp(P_PWM, e->pwm * 100.0f);
+    t[P_WAVE] = 0;
+    for (k = 0; k < 4u; k++) {           /* OP 1-4 (ops_load's way) */
+        const eng_op_t *o = &sn->op[k];
+        for (i = 1, best = 0; i < N_OPRATIO; i++)
+            if (fm_fabsf(OP_RATIO[i] - o->ratio) < fm_fabsf(OP_RATIO[best] - o->ratio))
+                best = i;
+        d->op_ratio[k] = (uint8_t)best;
+        d->op_level[k] = (uint8_t)clamp((int32_t)(o->lvl * 100.0f + 0.5f), 0, 100);
+        d->op_wave[k] = (uint8_t)(o->wave < NWAVE ? o->wave : 0u);
+        d->op_decay[k] = (uint8_t)clamp((int32_t)(secs_knob(o->dec) + 0.5f), 0, 100);
+    }
+    for (k = 0; k < 4u; k++)             /* MOD WAVE: the first modulator's */
+        if (!(ENG_CAR[t[P_ALGO] & 7] >> k & 1u)) {
+            t[P_WAVE] = d->op_wave[k];
+            break;
+        }
+    d->preset = PS_WORLD;
+    d->rsv = 0;
+    for (i = 0; i < NSOUNDP; i++)
+        d->p[i] = t[SOUND_P[i]];
+}
+static void fx_knobs(const eng_params_t *f, float beats, int16_t *o)   /* the effects -> knobs, in FX_P's order */
+{
+    uint32_t i, k, best = 0;
+    for (k = 1; k < 9u; k++)
+        if (fm_fabsf(DDIV_BEATS[k] - beats) < fm_fabsf(DDIV_BEATS[best] - beats))
+            best = k;
+    for (i = 0; i < NFXP; i++) {
+        uint32_t p = FX_P[i];
+        float v = p == P_DMIX ? f->dly_mix * 100.0f : p == P_DTIME ? (float)best : p == P_DFDBK ? f->dly_fb * 100.0f
+                  : p == P_WIDTH ? f->dly_width * 100.0f : p == P_RMIX ? f->rev_mix / 0.6f * 100.0f
+                  : p == P_RLEN ? fm_log2f(fm_maxf(f->rev_secs, 0.5f) / 0.5f) / 0.0490689f
+                  : p == P_RDARK ? f->rev_dark * 100.0f : p == P_SHIMMER ? f->shimmer * 100.0f
+                  : p == P_CHORUS ? f->chorus * 100.0f
+                  : p == P_CRATE ? fm_log2f(fm_maxf(f->chorus_hz, 0.1f) / 0.1f) / 0.0564386f
+                  : (f->chorus_depth - 20.0f) / 2.3f;
+        o[i] = kclamp(p, v);
+    }
+}
+static void world_knobs(uint32_t w)      /* wknob and wfx, from world w */
+{
+    const ws_world_t *W = ws_world(w);
+    eng_params_t f;
+    uint32_t k, i;
+    for (k = 0; k < ENG_NVPART && k < NPART; k++)
+        eng_knobs(&W->snd[k], &W->prm[k], &wknob[k]);
+    {                                    /* DRUMS: DRUM_BASE's knobs (set's sound kept aside meanwhile) */
+        static int16_t keep_p[NP];
+        part_snd_t keep;
+        uint8_t keep_sw = set.sel_world, keep_pre = set.preset;
+        for (i = 0; i < NP; i++)
+            keep_p[i] = set.p[i];
+        part_stash(&keep);
+        for (i = 0; i < NPRESET && !name_is(PRESET[i].name, DRUM_BASE); i++)
+            ;
+        preset_load(i < NPRESET ? i : 0u);
+        part_stash(&wknob[NPART - 1u]);
+        for (i = 0; i < NP; i++)
+            set.p[i] = keep_p[i];
+        part_unstash(&keep);
+        set.sel_world = keep_sw;
+        set.preset = keep_pre;
+    }
+    ws_fx(W, orr_world_bpm(w & 7u), 0.5f, &f);
+    fx_knobs(&f, W->dly_beats, wfx);
+    wknob_of = (uint8_t)w;
+}
+static void world_load(uint32_t w)       /* every part to world w's sound, its effects and tempo (the caller holds the
+                                          * lock, or the render is not running yet) */
+{
+    uint32_t k;
+    w &= 7u;
+    set.p[P_WORLD] = (int16_t)w;
+    set.part_world = (uint8_t)w;
+    world_knobs(w);
+    for (k = 0; k < NPART; k++)
+        set.part_snd[k] = wknob[k];
+    for (k = 0; k < NFXP; k++)
+        set.p[FX_P[k]] = wfx[k];
+    set.p[P_TEMPO] = (int16_t)clamp((int32_t)(orr_world_bpm(w) + 0.5f), PAR[P_TEMPO].lo, PAR[P_TEMPO].hi);
+    part_unstash(&set.part_snd[set.part]);
+}
+static int part_same(const part_snd_t *a, const part_snd_t *b)
+{
+    uint32_t i;
+    for (i = 0; i < NSOUNDP; i++)
+        if (a->p[i] != b->p[i])
+            return 0;
+    for (i = 0; i < 4u; i++)
+        if (a->op_ratio[i] != b->op_ratio[i] || a->op_level[i] != b->op_level[i] || a->op_wave[i] != b->op_wave[i]
+            || a->op_decay[i] != b->op_decay[i])
+            return 0;
+    return 1;
+}
+static float preset_gain(const preset_t *pr, int32_t voices)   /* sound_gain's for a factory sound */
+{
+    uint32_t i;
+    float g = 1.0f;
+    for (i = 0; i < sizeof LOUDER / sizeof LOUDER[0]; i++)
+        if (name_is(LOUDER[i].name, pr->name))
+            g = LOUDER[i].gain;
+    return voices == V_POLY && g > POLY_GAIN_MAX ? POLY_GAIN_MAX : g;
+}
+/* knob p turned: its part of the engine's from the knobs' (s2, e2) over the world's (s, e) */
+static void field_take(uint32_t p, eng_sound_t *s, eng_params_t *e, const eng_sound_t *s2, const eng_params_t *e2)
+{
+    switch (p) {
+    case P_TONE: e->tone = e2->tone; break;
+    case P_STRIKE: e->strike = e2->strike; break;
+    case P_DETUNE: e->detune = e2->detune; break;
+    case P_VELO: e->velo = e2->velo; break;
+    case P_ATTACK: e->att = e2->att; break;
+    case P_DECAY: e->dec = e2->dec; break;
+    case P_SUSTAIN: e->sus = e2->sus; break;
+    case P_RELEASE: e->rel = e2->rel; break;
+    case P_LRATE: e->lfo_hz = e2->lfo_hz; break;
+    case P_LSHAPE: e->lfo_shape = e2->lfo_shape; break;
+    case P_VIB: e->vib = e2->vib; break;
+    case P_TREM: e->trem = e2->trem; break;
+    case P_ALGO: e->alg = e2->alg; break;
+    case P_RATIO: e->ratio = e2->ratio; break;
+    case P_FDBK: e->fb = e2->fb; break;
+    case P_VOICES: s->mono = s2->mono; break;
+    case P_GLIDE: s->glide = s2->glide; break;
+    case P_CUTOFF: e->cut = e2->cut; e->filter = (uint8_t)(e->filter || e2->filter); break;
+    case P_RES: e->res = e2->res; e->filter = (uint8_t)(e->filter || e2->filter); break;
+    case P_FENV: e->env = e2->env; e->filter = (uint8_t)(e->filter || e2->filter); break;
+    case P_LFOCUT: e->lfo_cut = e2->lfo_cut; e->filter = (uint8_t)(e->filter || e2->filter); break;
+    case P_FDEC: e->fdec = e2->fdec; break;
+    case P_FATT: e->fatt = e2->fatt; break;
+    case P_FSUS: e->fsus = e2->fsus; break;
+    case P_FREL: e->frel = e2->frel; break;
+    case P_KEYTRK: e->keytrack = e2->keytrack; break;
+    case P_PWM: e->pwm = e2->pwm; break;
+    default: break;                      /* (MOD WAVE: through the operators' waves) */
+    }
+}
+/* a part's sound for a block: ps its knobs (the selected one's stashed from set) */
+static void part_eng(uint32_t k, const part_snd_t *ps, float energy, eng_sound_t *snd, eng_params_t *ep)
+{
+    static int16_t t[NP];
+    static eng_sound_t s2;
+    static eng_params_t e2;
+    const ws_world_t *W = ws_world(set.part_world);
+    const part_snd_t *wk = &wknob[k % NPART];
+    uint32_t i;
+    for (i = 0; i < NP; i++)
+        t[i] = set.p[i];
+    for (i = 0; i < NSOUNDP; i++)
+        t[SOUND_P[i]] = ps->p[i];
+    if (ps->preset != PS_WORLD || k >= ENG_NVPART) {   /* a factory sound, from its knobs */
+        const preset_t *pr = &PRESET[ps->preset < NPRESET ? ps->preset : 0u];
+        knobs_eng(t, ps->op_ratio, ps->op_level, ps->op_wave, ps->op_decay, &pr->s, snd, ep);
+        ep->gain = preset_gain(pr, t[P_VOICES]);
+        return;
+    }
+    *snd = W->snd[k];
+    ws_part(W, k, energy, ep);
+    if (part_same(ps, wk))
+        return;
+    knobs_eng(t, ps->op_ratio, ps->op_level, ps->op_wave, ps->op_decay, &W->snd[k], &s2, &e2);
+    for (i = 0; i < NSOUNDP; i++)
+        if (ps->p[i] != wk->p[i])
+            field_take(SOUND_P[i], snd, ep, &s2, &e2);
+    for (i = 0; i < 4u; i++)
+        if (ps->op_ratio[i] != wk->op_ratio[i] || ps->op_level[i] != wk->op_level[i]
+            || ps->op_wave[i] != wk->op_wave[i] || ps->op_decay[i] != wk->op_decay[i]) {
+            snd->op[i].ratio = s2.op[i].ratio;
+            snd->op[i].lvl = s2.op[i].lvl;
+            snd->op[i].wave = s2.op[i].wave;
+            snd->op[i].dec = s2.op[i].dec;
+        }
+}
+static void fx_take(eng_params_t *fx, const eng_params_t *k)   /* the FX knobs turned, over the world's effects */
+{
+    uint32_t i;
+    for (i = 0; i < NFXP; i++) {
+        if (set.p[FX_P[i]] == wfx[i])
+            continue;
+        switch (FX_P[i]) {
+        case P_DMIX: fx->dly_mix = k->dly_mix; break;
+        case P_DTIME: fx->dly_samples = k->dly_samples; break;
+        case P_DFDBK: fx->dly_fb = k->dly_fb; break;
+        case P_WIDTH: fx->dly_width = k->dly_width; break;
+        case P_RMIX: fx->rev_mix = k->rev_mix; break;
+        case P_RLEN: fx->rev_secs = k->rev_secs; break;
+        case P_RDARK: fx->rev_dark = k->rev_dark; break;
+        case P_SHIMMER: fx->shimmer = k->shimmer; break;
+        case P_CHORUS: fx->chorus = k->chorus; break;
+        case P_CRATE: fx->chorus_hz = k->chorus_hz; break;
+        default: fx->chorus_depth = k->chorus_depth; break;
+        }
+    }
+}
+static void kit_take(eng_drumkit_t *kit, const part_snd_t *ps)   /* the DRUMS part's knobs on the world's kit */
+{
+    const part_snd_t *wk = &wknob[NPART - 1u];   /* (SOUND_P: TONE 0, STRIKE 1, DETUNE 2, DECAY 5) */
+    kit->tone = fm_minf(fm_maxf(kit->tone + (float)(ps->p[0] - wk->p[0]) * 0.01f, 0.0f), 1.0f);
+    kit->drive = fm_minf(fm_maxf(kit->drive + (float)(ps->p[1] - wk->p[1]) * 0.01f, 0.0f), 1.0f);
+    kit->tune = fm_minf(fm_maxf(kit->tune + (float)(ps->p[2] - wk->p[2]) * 0.24f, -12.0f), 12.0f);
+    kit->decay = fm_minf(fm_maxf(kit->decay * fm_exp2f((float)(ps->p[5] - wk->p[5]) / 25.0f), 0.25f), 4.0f);
+}
+static int orr_engine(uint32_t n)
+{
+    static eng_sound_t snd, s2;
+    static eng_params_t ep, e2, fx;
+    static part_snd_t cur;
+    static eng_drumkit_t kit;
+    const ws_world_t *W;
+    uint32_t k;
+    float energy = orr_m.energy;         /* the section's energy (ENERGY swung by the form) */
+    if (wknob_of != set.part_world)      /* (the world's knobs not read yet: app_init and world_load read them) */
+        return 0;
+    part_stash(&cur);
+    if (arp_on_now != PL_ORRERY) {       /* another mode, the selected part on its world's sound: that sound alone */
+        if (!set.sel_world || set.part >= ENG_NVPART)
+            return 0;
+        part_eng(set.part, &cur, 0.5f, &snd, &ep);
+        knobs_eng(set.p, set.op_ratio, set.op_level, set.op_wave, set.op_decay, &snd, &s2, &e2);   /* (its effects) */
+        ep.chorus = e2.chorus, ep.chorus_hz = e2.chorus_hz, ep.chorus_depth = e2.chorus_depth;
+        ep.dly_samples = e2.dly_samples, ep.dly_fb = e2.dly_fb, ep.dly_mix = e2.dly_mix, ep.dly_width = e2.dly_width;
+        ep.rev_mix = e2.rev_mix, ep.rev_secs = e2.rev_secs, ep.rev_dark = e2.rev_dark, ep.shimmer = e2.shimmer;
+        ep.bend = bend;
+        eng_set(&snd, &ep, n);
+        return 1;
+    }
+    W = ws_world(set.part_world);
+    for (k = 0; k < ENG_NVPART; k++) {
+        part_eng(k, k == set.part ? &cur : &set.part_snd[k], energy, &snd, &ep);
+        ep.bend = bend;
+        eng_set_part(k, &snd, &ep, n);
+    }
+    ws_fx(W, (float)set.p[P_TEMPO], orr_m.space, &fx);   /* (SPACE, swelling at flares and in sparse sections) */
+    knobs_eng(set.p, set.op_ratio, set.op_level, set.op_wave, set.op_decay, &cur_preset()->s, &s2, &e2);
+    fx_take(&fx, &e2);
+    eng_set_fx(&fx, n);
+    for (k = 0; k < ENG_NPART; k++) {
+        eng_mix_t m = W->mix[k];         /* (DRUMS: the knob goes to the composer, which plays them softer or not) */
+        eng_part_mix(k, &m);
+    }
+    eng_part_budget(W->budget);
+    kit = W->kit;
+    kit_take(&kit, set.part == NPART - 1u ? &cur : &set.part_snd[NPART - 1u]);
+    eng_drum_kit(&kit);
+    return 1;
 }
 
 /* RANDOM: a sound made up. Its kind (TYPE, or any) sets the ranges each knob is drawn from and the either-ors
@@ -2239,12 +2804,16 @@ static uint32_t sound_step(uint32_t n, int32_t d, uint32_t cat)
  * the reverb on moderately; the bounce knobs as PAR has them */
 #define DEFAULT_SOUND "SAW PLUCK"        /* chosen in the emulator (NOTES.md): the warmest of the plucks and keys tried
                                           * (SAW PLUCK, NYLON, HARP, PULSE PLUCK, WURLY, DYNO EP), no bell */
+static void world_load(uint32_t w);
 static void murmur_defaults(void)
 {
     uint32_t i;
     for (i = 0; i < NPRESET && !name_is(PRESET[i].name, DEFAULT_SOUND); i++)
         ;
     preset_load(i < NPRESET ? i : 0u);
+    for (i = 0; i < NPART; i++)          /* (every part something sane before a world fills them) */
+        part_stash(&set.part_snd[i]);
+    set.part = 0;
     set.arp_on = PL_BOUNCE;
     set.p[P_TEMPO] = 96;
     set.p[P_KEY] = 2;                    /* D */
@@ -2253,6 +2822,11 @@ static void murmur_defaults(void)
     set.p[P_DFDBK] = 35;
     set.p[P_RMIX] = 35;
     set.p[P_RLEN] = 60;
+    if (ma_tests == 2)                   /* (Murmuration 2's tests: as v2 started) */
+        return;
+    set.arp_on = PL_ORRERY;              /* Murmuration 3 (plan/v3-orrery.md): ORRERY, the first world, its sounds and
+                                          * tempo */
+    world_load(0);
 }
 
 static void settings_defaults(void)
@@ -2266,16 +2840,19 @@ static void settings_defaults(void)
     set.octave = 0;
     set.arp_on = 1;
     set.hold = H_OFF;                    /* a key let go stops (REC: HOLD, LATCH) */
-    if (!ma_tests)
+    if (ma_tests != 1)
         murmur_defaults();
 }
 
 static int settings_ok(void)
 {
     uint32_t i;
-    if (set.magic != SET_MAGIC || !sound_ok(set.preset) || set.octave < -2 || set.octave > 2 || set.arp_on > PL_BOUNCE
-        || set.hold > H_LATCH)
+    if (set.magic != SET_MAGIC || !sound_ok(set.preset) || set.octave < -2 || set.octave > 2 || set.arp_on >= NPLAY
+        || set.hold > H_LATCH || set.part >= NPART || set.part_world > 7u)
         return 0;
+    for (i = 0; i < NPART; i++)
+        if (i != set.part && !part_ok(&set.part_snd[i]))
+            return 0;
     for (i = 0; i < NP; i++)
         if (set.p[i] < PAR[i].lo || set.p[i] > PAR[i].hi)
             return 0;
@@ -2293,7 +2870,7 @@ void app_init(void)
     uint32_t i;
     eng_init();
 #ifdef PLAT_HOST
-    ma_tests = getenv("MURMUR_MA_TESTS") && getenv("MURMUR_MA_TESTS")[0] == '1';
+    ma_tests = (uint8_t)(getenv("MURMUR_MA_TESTS") ? atoi(getenv("MURMUR_MA_TESTS")) : 0);
 #endif
 #if defined(FM1B_CPU2) && FM1B_CPU2
     if (plat_cpu2_set(1) == 0)           /* the second core takes part of the voices (fm1.toml cpu2) */
@@ -2303,8 +2880,8 @@ void app_init(void)
         out_note[i] = -1;
     {                                    /* the user presets (before the settings: they may name one); a bank
                                           * not this firmware's: empty */
-        static uint8_t raw[sizeof users];
-        int got = plat_store_load(OBJ_USER, raw, sizeof raw);
+        uint8_t *raw = users_raw;        /* (Murmuration 3: one scratch buffer, RAM is short) */
+        int got = plat_store_load(OBJ_USER, raw, sizeof users_raw);
         uint32_t magic = got >= 4 ? (uint32_t)raw[0] | (uint32_t)raw[1] << 8 | (uint32_t)raw[2] << 16 | (uint32_t)raw[3] << 24
                                   : 0u, k, j;
         if (magic == USER_MAGIC && got == (int)sizeof users) {
@@ -2344,6 +2921,10 @@ void app_init(void)
     }
     if (set.magic != SET_MAGIC || !settings_ok())
         settings_defaults();
+    world_knobs(set.part_world);         /* Murmuration 3: what the world's sounds are as knobs (not kept: read) */
+    sync_now = (uint8_t)(set.p[P_CLOCK] == 2);
+    orr_params();
+    orr_init(ORR_SEED, &orp);            /* the composer: the same start every power-on on the host (its tests) */
     bounce_params();                     /* the bounce world: the same start every power-on (its seed) */
     bn_init(BN_SEED, &bnp);
 #ifndef PLAT_HOST
@@ -2385,6 +2966,7 @@ static struct {
     uint32_t save_down;                  /* BOUNCE pages: when SAVE went down (0: up); held, the key balls go */
     uint8_t save_held, save_fired;
     uint32_t shake_at;                   /* REC's SHAKE: when (the screen flashes) */
+    uint32_t part_at, world_at, align_at;   /* ORRERY: ARP chose a part, ALGO turned the world, REC aligned: when */
 } ui;
 
 /* the kind SOUNDS shows: the sound's, or USER while KIND looks at it with none saved */
@@ -2731,6 +3313,9 @@ static void param_text(uint32_t p, char *t)  /* a parameter's value as the scree
     case U_QUANT:
         text_cat(t, QUANT_NAME[v & 3]);
         break;
+    case U_WORLD:                        /* Murmuration 3: the world's name */
+        text_cat(t, ws_world((uint32_t)v)->name);
+        break;
     case U_CH:
         if (v)
             int_text(v, t);
@@ -2876,7 +3461,7 @@ static void speak(void)
             text_cat(t, nm);
         }
         text_cat(t, ". PLAY ");
-        text_cat(t, PLAY_NAME[set.arp_on % 4u]);
+        text_cat(t, PLAY_NAME[set.arp_on % NPLAY]);
         text_cat(t, ". ");
         text_cat(t, HOLD_NAME[set.hold]);
         text_cat(t, ". ");
@@ -2918,15 +3503,15 @@ static void page_go(uint32_t pg);
  * presets as they were (a later SAVE never writes a bank emptied only in memory) */
 static void factory_reset(void)
 {
-    static uint8_t blank[sizeof users];
+    uint8_t *blank = users_raw;          /* (the scratch app_init used: one buffer, RAM is short) */
     uint32_t f, k;
-    for (k = 0; k < sizeof blank; k++)
+    for (k = 0; k < sizeof users_raw; k++)
         blank[k] = 0;
     blank[0] = USER_MAGIC & 0xFFu;
     blank[1] = USER_MAGIC >> 8 & 0xFFu;
     blank[2] = USER_MAGIC >> 16 & 0xFFu;
     blank[3] = USER_MAGIC >> 24;
-    if (plat_store_save(OBJ_USER, blank, sizeof blank) != 0) {
+    if (plat_store_save(OBJ_USER, blank, sizeof users_raw) != 0) {
         page_go(PG_HOME);
         app_say("FACTORY RESET", "NOT SAVED");
         return;
@@ -3213,6 +3798,35 @@ static void input(void)
             page_go(ui.page == PG_DELAY ? PG_REVERB : ui.page == PG_REVERB ? PG_CHORUS : PG_DELAY);
             continue;
         }
+        if (k == B_HOME && set.arp_on == PL_ORRERY) {   /* ORRERY: HOME, again HOME 2, and round */
+            page_go(ui.page == PG_ORR ? PG_ORR2 : PG_ORR);
+            continue;
+        }
+        if (k == B_ARP && set.arp_on == PL_ORRERY) {   /* ORRERY: ARP picks the part the synth pages edit (from HOME: the
+                                                        * one shown, then the next each press) */
+            uint32_t f = plat_lock();
+            part_select((set.part + 1u) % NPART);
+            plat_unlock(f);
+            ui.part_at = now;
+            set_dirty = 1;
+            ui.redraw = 1;
+            app_say("PART", PART_NAME[set.part]);
+            continue;
+        }
+        if (k == B_REC && set.arp_on == PL_ORRERY && ui.page != PG_SEQ) {   /* ORRERY: REC = ALIGN */
+            ev_push(KEV_ALIGN, 0, 0);
+            ui.align_at = now;
+            app_say("ALIGN", "");
+            continue;
+        }
+        if (k == B_SAVE && IS_ORR_PAGE(ui.page)) {   /* (ORRERY's HOME: a plain save; SAVE elsewhere as before) */
+            if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
+                set_dirty = 0;
+                app_say("SAVED", "");
+            } else
+                app_say("SAVE", "FAILED");
+            continue;
+        }
         if (k == B_HOME) {                   /* HOME: the arp, again SOUNDS, and back. BOUNCE: the bounce screen, again
                                               * its second knobs, again SOUNDS, and round */
             if (set.arp_on == PL_BOUNCE)
@@ -3287,13 +3901,16 @@ static void input(void)
         } else if (k == B_OCTUP) {
             octave_step(1);
         } else if (k == B_PLAY) {
-            set.arp_on = (uint8_t)(set.arp_on == PL_BOUNCE ? PL_ARP : set.arp_on == PL_ARP ? PL_SEQ
-                                   : set.arp_on == PL_SEQ ? PL_KEYS : ma_tests ? PL_ARP : PL_BOUNCE);   /* BOUNCE ->
-                                                                                          * ARP -> SEQ -> KEYS */
-            if (set.arp_on == PL_BOUNCE && ui.page == PG_HOME)   /* HOME follows: the bounce screen, or the arp's */
-                ui.page = PG_BOUNCE;
-            else if (set.arp_on != PL_BOUNCE && IS_BOUNCE_PAGE(ui.page))
-                ui.page = PG_HOME;
+            uint32_t was_home = ui.page == PG_HOME || IS_BOUNCE_PAGE(ui.page) || IS_ORR_PAGE(ui.page);
+            if (ma_tests)                /* the older tests' rounds: Mighty Arp's ARP -> SEQ -> KEYS, v2's with BOUNCE */
+                set.arp_on = (uint8_t)(set.arp_on == PL_BOUNCE ? PL_ARP : set.arp_on == PL_ARP ? PL_SEQ
+                                       : set.arp_on == PL_SEQ ? PL_KEYS : ma_tests == 1 ? PL_ARP : PL_BOUNCE);
+            else                         /* Murmuration 3: ORRERY -> BOUNCE -> KEYS (ARP and SEQ stay in the code) */
+                set.arp_on = (uint8_t)(set.arp_on == PL_ORRERY ? PL_BOUNCE : set.arp_on == PL_BOUNCE ? PL_KEYS
+                                       : PL_ORRERY);
+            /* (BOUNCE and KEYS play the sound the pages show: the part selected in ORRERY) */
+            if (was_home)                /* HOME follows: the mode's own */
+                ui.page = set.arp_on == PL_ORRERY ? PG_ORR : set.arp_on == PL_BOUNCE ? PG_BOUNCE : PG_HOME;
             set_dirty = 1;
             app_say("PLAY", PLAY_NAME[set.arp_on]);
         } else if (k == B_REC) {             /* REC: NO HOLD -> HOLD -> LATCH */
@@ -3356,7 +3973,23 @@ static void input(void)
     for (k = 0; k < NE; k++) {
         if ((e = plat_enc((int)k)) == 0)
             continue;
-        if (k == EN_PRESET) {                /* every sound, factory then user */
+        if (k == EN_PRESET && set.arp_on == PL_ORRERY && set.part == NPART - 1u) {   /* ORRERY's DRUMS: the world's kit
+                                                                                     * (no sounds to choose) */
+            app_say("DRUMS", "THE WORLD'S KIT");
+        } else if (k == EN_ALGO && set.arp_on == PL_ORRERY) {   /* ORRERY: ALGORITHM = WORLD */
+            int32_t w = clamp(set.p[P_WORLD] + e, 0, 7);
+            if (w != set.p[P_WORLD]) {
+                uint32_t f = plat_lock();
+                world_load((uint32_t)w);
+                plat_unlock(f);
+                ev_push(KEV_WORLD, (uint32_t)w, 0);
+                set_dirty = 1;
+                ui.world_at = now;
+                ui.redraw = 1;
+                app_say("WORLD", ws_world((uint32_t)w)->name);
+            }
+            ui.chance_at = now;
+        } else if (k == EN_PRESET) {         /* every sound, factory then user */
             sound_go(sound_step(set.preset, e, NCAT));
         } else if (k == EN_SELECT) {         /* the two left encoders: tempo and chance, on every page */
             param_turn(P_TEMPO, e);
@@ -3415,7 +4048,8 @@ typedef struct {
     int32_t r, n;
     uint8_t pos[KN_MAX * KN_MAX], dist[KN_MAX * KN_MAX], cen[KN_MAX * KN_MAX];   /* cen: from the centre (x 8) */
 } knob_map_t;
-static knob_map_t kn_big, kn_small;          /* the pages' (r 15), HOME's (r 12) */
+static PLAT_POOL knob_map_t kn_big, kn_small;   /* the pages' (r 15), HOME's (r 12) (Murmuration 3: in the pool, RAM is
+                                                 * short; knobs_init fills them) */
 
 static float atan2_approx(float y, float x)  /* radians, -pi .. pi (to 0.004) */
 {
@@ -3506,8 +4140,8 @@ static void header(uint32_t now)
         int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], C_NOW);   /* what just changed: yellow, as the knob turned */
         cv_text(x + 8, 6, &FONT_B, ui.msg[1], C_HI);
     } else {
-        cv_text(10, 6, &FONT_B, "MURMUR", C_GRAY);
-        char nm[16];
+        cv_text(10, 6, &FONT_B, set.arp_on == PL_ORRERY ? PART_NAME[set.part % NPART] : "MURMUR", C_GRAY);
+        char nm[16];                     /* (ORRERY: the part the page edits, then its sound) */
         sound_title(set.preset, nm);
         cv_text(230 - text_w(&FONT_B, nm), 6, &FONT_B, nm, C_AMB);
     }
@@ -3785,7 +4419,20 @@ static void state_line(uint32_t now)     /* the arp and hold under PLAY and REC,
     char t[24];
     cv_begin(240, 28, C_BG);
     cv_text(10, 0, &FONT_XS, "PLAY", C_DIM);
-    cv_text(10, 12, &FONT_B, PLAY_NAME[set.arp_on % 4u], set.arp_on ? C_HI : C_GRAY);
+    cv_text(10, 12, &FONT_B, PLAY_NAME[set.arp_on % NPLAY], set.arp_on ? C_HI : C_GRAY);
+    if (set.arp_on == PL_ORRERY) {           /* ORRERY: the part ARP picked where the hold was, the world where the
+                                              * chance (PLAY's name is wider: the columns a little right) */
+        cv_text(66, 0, &FONT_XS, "PART", C_DIM);
+        cv_text(66, 12, &FONT_B, PART_NAME[set.part % NPART], C_HI);
+        cv_text(126, 0, &FONT_XS, "TEMPO", C_DIM);
+        param_text(P_TEMPO, t);
+        cv_text(126, 12, &FONT_B, t, ui.tempo_at && now - ui.tempo_at < 400u ? C_NOW : C_AMB);
+        cv_text(184, 0, &FONT_XS, "WORLD", C_DIM);
+        cv_text(184, 12, &FONT_B, ws_world((uint32_t)set.p[P_WORLD])->name, ui.chance_at && now - ui.chance_at < 400u
+                                                                             ? C_NOW : C_AMB);
+        cv_blit(0, 212);
+        return;
+    }
     if (set.arp_on == PL_BOUNCE) {           /* BOUNCE: the scale where the hold was, SIDES where the chance */
         static const char *const SC_SHORT[NSCALE] = {"MAJ", "MIN", "DOR", "MIX", "HMIN"};
         t[0] = 0;
@@ -3819,9 +4466,10 @@ static void state_line(uint32_t now)     /* the arp and hold under PLAY and REC,
 
 /* ---- Murmuration 2's bounce screen (HOME in BOUNCE mode): the state line at the top, the night sky with the shape and
  * its balls, the knob row. Cheap: one 240 x 144 canvas for the sky (about 30 times a second), the rest as it changes */
-#define SKY_Y 24                             /* the sky's canvas: rows 24 .. 167 */
-#define SKY_H 144
-#define SKY_P 70                             /* the play area's radius, pixels (bounce.h: radius 1) */
+#define SKY_Y 24                             /* the sky's canvas: rows 24 .. 143 (Murmuration 3: the canvas holds 120
+                                              * rows now, app.h) */
+#define SKY_H 120
+#define SKY_P 58                             /* the play area's radius, pixels (bounce.h: radius 1) */
 #define NSTAR 46
 static uint8_t star_x[NSTAR], star_y[NSTAR], star_p[NSTAR];
 static const uint16_t STAR_C[4] = {RGB(34, 46, 84), RGB(62, 78, 124), RGB(112, 132, 184), RGB(196, 214, 248)};
@@ -3967,10 +4615,12 @@ static void bounce_draw(uint32_t now)
     cv_rect(8, SKY_Y - 1, 224, 1, C_LINE);
     cv_blit(0, 0);
     bounce_sky(now);
-    cv_begin(240, 240 - SKY_Y - SKY_H, C_BG);   /* the knob row, as Mighty Arp's HOME */
+    cv_begin(240, 240 - SKY_Y - SKY_H, C_BG);   /* the knob row, as Mighty Arp's HOME (12 rows lower: the sky is
+                                                 * shorter) */
     cv_rect(8, 0, 224, 1, C_LINE);
     cv_rect(ui.page == PG_BOUNCE ? 222 : 228, 3, 4, 2, C_GRAY);   /* which of the two knob pages: a mark */
     cv_rect(ui.page == PG_BOUNCE ? 228 : 222, 3, 4, 2, C_LINE);
+    cv_oy = 12;                              /* (gfx.c: the canvas's rows drawn 12 down) */
     for (i = 0; i < 4u; i++) {
         uint32_t p = pg->p[i];
         int32_t cx = 37 + (int32_t)i * 55;
@@ -3984,11 +4634,44 @@ static void bounce_draw(uint32_t now)
     cv_blit(0, SKY_Y + SKY_H);
 }
 
+/* ---- Murmuration 3's ORRERY screen (orrery_screen.c, the screen agent's): the composer's view, the knob row while a
+ * knob moves (or on HOME 2), the cards for ARP's part, ALGO's world and REC's align */
+#include "orrery_screen.c"
+static orr_view_t orr_v;                 /* the composer's snapshot (orr_view: a torn frame is harmless) */
+static void orr_draw(uint32_t now)
+{
+    static orr_screen_in_t in;
+    const page_t *pg = &PAGE[ui.page];
+    uint32_t i;
+    orr_view(&orr_v);
+    in.now = now;
+    in.knob_page = ui.page == PG_ORR2;
+    in.show_knobs = in.knob_page;        /* HOME 2 always shows its knobs; HOME while one moved lately */
+    for (i = 0; i < 4u; i++) {
+        uint32_t p = pg->p[i];
+        if (ui.turned_at[i] && now - ui.turned_at[i] < 2500u)
+            in.show_knobs = 1;
+        in.knob[i].name = par_name(p);
+        param_text(p, in.knob[i].value);
+        in.knob[i].frac = (int16_t)par_frac(p, 240);
+        in.knob[i].lit = ui.turned_at[i] && now - ui.turned_at[i] < 400u;
+    }
+    in.part = set.part;
+    in.part_ms = ui.part_at ? now - ui.part_at : ORR_NEVER;
+    in.world_ms = ui.world_at ? now - ui.world_at : ORR_NEVER;
+    in.align_ms = ui.align_at ? now - ui.align_at : ORR_NEVER;
+    orr_screen_draw(&orr_v, &in);
+}
+
 static void draw(void)
 {
     char t[48];
     uint32_t i, now = plat_ms();
     const page_t *pg = &PAGE[ui.page];
+    if (IS_ORR_PAGE(ui.page)) {
+        orr_draw(now);
+        return;
+    }
     if (IS_BOUNCE_PAGE(ui.page)) {
         bounce_draw(now);
         return;
@@ -4079,15 +4762,15 @@ static void draw(void)
 }
 
 /* the boot screen (APP_SPLASH): MURMUR under a night sky, a picture made by tools/make_splash.py
- * (splash.h, run-length RGB565), unpacked into the canvas in two bands (it holds 240 x 144) */
+ * (splash.h, run-length RGB565), unpacked into the canvas in two bands (it holds 240 x 120) */
 #include "splash.h"
 void app_splash(void)
 {
     uint32_t r = 0, left = SPLASH_RLE[1], y0, y, x;
     uint16_t c = SPLASH_RLE[0];
     theme();
-    for (y0 = 0; y0 < 240u; y0 += 144u) {
-        uint32_t h = y0 ? 96u : 144u;
+    for (y0 = 0; y0 < 240u; y0 += 120u) {   /* (two bands of 120: the canvas's rows, app.h) */
+        uint32_t h = 120u;
         cv_begin(240, h, C_BG);
         for (y = 0; y < h; y++)
             for (x = 0; x < 240u; x++) {
@@ -4109,9 +4792,10 @@ void app_ui_init(void)
     theme();
     knobs_init();
     stars_init();
+    orr_screen_init();                       /* Murmuration 3: the orrery's tables, nebula, stars */
     touch_on(1);                             /* velocity: the keys' readings on */
     lcd_fill(0, 0, 240, 240, C_BG);
-    ui.page = set.arp_on == PL_BOUNCE ? PG_BOUNCE : PG_HOME;
+    ui.page = set.arp_on == PL_ORRERY ? PG_ORR : set.arp_on == PL_BOUNCE ? PG_BOUNCE : PG_HOME;
     ui.redraw = 1;
 }
 
@@ -4142,6 +4826,8 @@ void app_frame(void)
             bounce_sky(now);
         }
     }
+    if (IS_ORR_PAGE(ui.page) && now - last_frame >= 33u)   /* ORRERY: the orrery about 30 times a second */
+        ui.redraw = 1;
     if (ui.page == PG_SEQ && seq_at != last_seq) {   /* the step playing moved (a tie's or a rest's too) */
         last_seq = seq_at;
         ui.redraw = 1;
@@ -4213,6 +4899,35 @@ int app_expect(const char *what, int *got)
         *got = users.u[(uint32_t)(atoi(what + 4) - 1) % NUSER].name;
     else if (!strncmp(what, "step", 4) && what[4] >= '1' && what[4] <= '9')   /* stepN: its note (255 a rest) */
         *got = set.seq_note[(uint32_t)(atoi(what + 4) - 1) % SEQ_N];
+    else if (!strcmp(what, "orr_notes"))     /* Murmuration 3: the composer's notes played (the voiced parts) */
+        *got = (int)orr_notes;
+    else if (!strncmp(what, "orr_part", 8) && what[8] >= '0' && what[8] <= '4')   /* orr_partN: part N's notes (4:
+                                                                                  * the drums' hits) */
+        *got = (int)orr_part_n[what[8] - '0'];
+    else if (!strcmp(what, "orr_flares"))
+        *got = (int)orr_flares;
+    else if (!strcmp(what, "orr_chords"))
+        *got = (int)orr_chords;
+    else if (!strcmp(what, "orr_keyecho"))   /* the composer's echoes of keys */
+        *got = (int)orr_keyecho;
+    else if (!strcmp(what, "orr_part"))      /* the part selected */
+        *got = set.part;
+    else if (!strcmp(what, "orr_selworld"))  /* the selected part on its world's sound */
+        *got = set.sel_world;
+    else if (!strncmp(what, "orr_v_", 6)) {  /* the composer's view: flare, tension, align (x 100), held, canon, tune,
+                                              * section, world, key */
+        static orr_view_t v;
+        const char *f = what + 6;
+        orr_view(&v);
+        *got = !strcmp(f, "flare") ? (int)(v.flare * 100.0f) : !strcmp(f, "tension") ? (int)(v.tension * 100.0f)
+             : !strcmp(f, "align") ? (int)(v.align * 100.0f) : !strcmp(f, "held") ? v.held_chord
+             : !strcmp(f, "canon") ? v.canon : !strcmp(f, "tune") ? v.tune_len : !strcmp(f, "section") ? v.section_id
+             : !strcmp(f, "world") ? v.world : !strcmp(f, "key") ? v.key : -1;
+    }
+    else if (!strncmp(what, "orr_atk", 7) && what[7] >= '0' && what[7] <= '4') {   /* part N's ATTACK knob */
+        uint32_t k = (uint32_t)(what[7] - '0');
+        *got = k == set.part ? set.p[P_ATTACK] : set.part_snd[k].p[4];   /* (SOUND_P: ATTACK the 5th) */
+    }
     else if (!strcmp(what, "bounce_notes"))  /* the bounce engine's notes played since the start */
         *got = (int)bn_count;
     else if (!strcmp(what, "bn_key_notes"))  /* the key balls' notes played, and the last of them */

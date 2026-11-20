@@ -1,0 +1,70 @@
+# Murmuration 3: ORRERY, the mode it starts in (tests/run_tests.sh runs it as it boots)
+# boots into ORRERY on HOME (page 25) and plays within 2 s, the notes out over USB MIDI too
+wait 600
+expect arp 4
+expect page 25
+expect world 0
+expect tempo 72
+expect orr_selworld 1
+wait 1400
+expect orr_notes >0
+expect voices >0
+expect midi_out >0
+wait 6000
+shot orrery_boot.png
+expect orr_part0 >0
+expect orr_part2 >0
+# HOME again: ORRERY 2 (PLANETS, DRUMS, COMETS, FORM), and round
+tap HOME
+expect page 26
+spin K2 -20
+expect drums 50
+wait 1500
+shot orrery_home2.png
+tap HOME
+expect page 25
+spin K1 45
+expect energy 100
+# ALGO = WORLD: PULSAR, its tempo; the composer takes it over at the next bar
+turn ALGO 1
+expect world 1
+expect tempo 112
+wait 300
+shot orrery_world.png
+wait 4000
+expect orr_v_world 1
+expect orr_notes >20
+# REC = ALIGN: the planets rush into conjunction, then a FLARE (2 bars at 112 BPM: about 4.3 s)
+expect orr_flares 0
+tap REC
+expect hold 0
+wait 600
+shot orrery_align.png
+wait 6000
+expect orr_flares >0
+# SAVE on HOME saves; a power-on keeps the world and the knobs, and it plays again at once
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 600
+expect arp 4
+expect page 25
+expect world 1
+expect tempo 112
+expect energy 100
+expect drums 50
+wait 2000
+expect orr_notes >0
+# PLAY: ORRERY -> BOUNCE -> KEYS -> ORRERY, HOME following
+tap PLAY
+expect arp 3
+expect page 23
+tap PLAY
+expect arp 0
+expect page 0
+tap PLAY
+expect arp 4
+expect page 25
+wait 2000
+expect orr_notes >0

@@ -1,9 +1,9 @@
-# Murmuration 2's build settings (tools/build.py). Forked from Mighty Arp's (Nick Culbertson, MPL-2.0).
+# Murmuration 3's build settings (tools/build.py). Forked from Mighty Arp's (Nick Culbertson, MPL-2.0).
 name = "Murmur"                # names the build's files: app/build/murmur.fwsc (APP_NAME is in app.h)
 id_prefix = "FM-1_6876"       # package identity, Murmuration's own (v1's too): dev FM-1_687600, releases FM-1_6876XXYY (tools/xxyy.py)
 usb_manufacturer = "Murmuration"
 usb_product = "Murmuration FM-1"
-o2 = ["dsp/engine.c", "bounce/bounce.c"]   # the sound and the bounce engine, compiled at -O2 (the unity build is -Os)
+o2 = ["dsp/engine.c", "dsp/worlds_sound.c", "bounce/bounce.c", "orrery/*.c"]   # the sound, the worlds' sounds, the bounce engine, the composer (-O2; the unity build is -Os)
 include = ["bounce"]           # bounce.h
 device_include = ["device_inc"]   # math.h for the device: the bounce engine on fastmath (the toolchain has no libm headers)
 words = "words.tsv"
@@ -11,13 +11,13 @@ ble = false                    # Bluetooth MIDI: off
 cpu2 = true                    # the second core renders part of the voices
 cpu2_fallback = true           # a unit whose second core misreads: one core until power-off, not a restart
 # the site (tools/make_site.py)
-tagline = "Bouncing notes: balls in a spinning shape under a night sky, every wall a note of the scale"
+tagline = "ORRERY: a tiny solar system that plays a whole piece of music: chords that move, planets in polyrhythm, a bass moon, comet melodies, drums, and a flare when the planets align"
 repo = "https://github.com/gutierrezmark-vibe/murmuration-fm1"
 licence = "MPL-2.0"
 credits = "Sound engine and synth pages from Mighty Arp by Nick Culbertson (Moby Pixel), MPL-2.0. Built on fm1-base by Charles Vestal and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments). Murmuration v1 was a fork of AMB-1 by Charles Vestal."
 # firmware.json, for firmware hubs (base/docs/FIRMWARE-JSON.md)
 title = "Murmuration"
 author = "Mark Gutierrez"
-description = "Murmuration 2: bouncing notes. Balls bounce inside a slowly spinning shape in a night sky; every wall is a note of the scale, and a ball hitting it plays that note, louder and brighter the harder it hits. Gravity, spin, bounce and wind keep the rhythm tumbling; a key drops in a ball that sings its own note. A 4-op FM / subtractive synth (from Mighty Arp) with pages for its envelopes, filter, LFO and effects, plus Mighty Arp's arp, sequencer and keys modes."
+description = "Murmuration 3: ORRERY. A tilted 3-D solar system plays a whole piece by itself: the sun holds a moving, voice-led chord, planets sing chord tones in polyrhythms, the moon plays bass, comets carry developing melodies, drums come and go as the piece builds and breaks down. When the planets align (or on REC) the music flares. Hold a chord and it follows you; play a short tune and it comes back as a canon. Eight worlds, each its own harmony, tempo, sounds and sky. Also BOUNCE and KEYS, on Mighty Arp's FM synth."
 tags = ["synth", "fm", "generative", "ambient", "sequencer"]
-screenshot = "docs/img/v2-bounce.png"   # for the hubs' cards: square, 240 x 240
+screenshot = "docs/img/v3-flare.png"   # for the hubs' cards: square, 240 x 240
