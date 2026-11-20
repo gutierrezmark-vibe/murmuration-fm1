@@ -25,11 +25,13 @@
  * (the root in FONT_L, the quality in FONT_B: FONT_L has no lower case), the world and the section small at the
  * bottom with the bar's beats; the knob row over a dark glass band when asked.
  *
- * COST (240 MHz, measured on the host by screen_preview's counters, see plan/v3-log-screen.md): every pixel is
- * written once by the sky pass (57,600 px: a table lookup, a multiply, a dither: integer only), then about 6,000-
- * 12,000 additive/blended pixels for the scene on a calm frame and up to ~60,000 at the flare's peak (the bloom covers
- * the screen). No per-pixel float: floats only per vertex (about 450 orbit points a frame) and per body. Two 57.6 KB
- * DMA transfers a frame. */
+ * COST (measured on the host with the real composer, screen_preview's counters; plan/v3-log-screen.md): the sky pass
+ * writes every pixel once (57,600 px: two table lookups, a multiply, a dither; integer only), then the scene blends
+ * about 12,000-23,000 pixels on a calm frame, 24,000-37,000 busy or building, and 74,000-93,000 at a flare's peak
+ * (the bloom; it fades over ~2 bars). No per-pixel float: floats only per vertex (~500 orbit points a frame) and per
+ * body. The screen goes out in four 72-row bands, double-buffered in the canvas's two halves, so each band is drawn
+ * while the last one's SPI transfer runs (~21 ms a full screen at the panel's ~44 MHz). ORR_SCREEN_PLAIN_SKY drops
+ * the nebula if it is ever needed. */
 #include "orrery/orrery.h"
 
 #define ORR_NEVER 0xFFFFFFFFu
