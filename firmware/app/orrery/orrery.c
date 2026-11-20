@@ -66,7 +66,9 @@ static struct {
     /* harmony */
     uint8_t  key, key_pending, prog, pidx, bars_left, chord_bars, next_root, next_ok, force_i, last_flare;
     o_chord_t ch;
-    uint8_t  sun[4], nsun;
+    uint8_t  sun[4], nsun, sun_out[4];  /* the pad's voicing, and the notes sounding (with the octave then) */
+    int8_t   sun_oct;
+    uint8_t  sun_tmp[4];
     char     name[2][12];
     uint8_t  name_i;
     float    sun_bloom;
@@ -140,7 +142,21 @@ static void o_note(uint8_t part, int32_t note, int32_t vel, int32_t gate, float 
 {
     o_push(ORR_EV_NOTE, part, note, vel, gate, pan, delay, flags, 0, 0);
 }
-static void o_off(uint8_t part, int32_t note, int32_t delay) { o_push(ORR_EV_OFF, part, note, 1, 0, 0.0f, delay, 0, 0, 0); }
+static void o_off(uint8_t part, int32_t note, int32_t delay)
+{
+    int i;
+    int32_t n = note;
+    while (n > 108)
+        n -= 12;
+    while (n < 24)
+        n += 12;
+    for (i = 0; i < S.nq; i++)            /* its note-on not out yet: then neither goes out */
+        if (S.q[i].kind == ORR_EV_NOTE && S.q[i].part == part && S.q[i].note == n && S.q[i].gate == ORR_HELD) {
+            S.q[i] = S.q[--S.nq];
+            return;
+        }
+    o_push(ORR_EV_OFF, part, note, 1, 0, 0.0f, delay, 0, 0, 0);
+}
 static void o_info(uint8_t kind, uint8_t value) { o_push(kind, ORR_SUN, 0, 1, 0, 0.0f, 0, 0, 0, value); }
 static void o_drum(uint8_t id, int32_t vel, float pan, int32_t delay, uint8_t flags)
 {
@@ -331,13 +347,15 @@ static void o_sun_update(int restrike, int32_t vel_add, uint8_t flags)
     uint32_t i, j;
     int32_t vel = (int32_t)((float)S.W->sun_vel * (0.8f + 0.45f * S.se)) + vel_add;
     o_voice(&S.ch, nv);
+    if (S.nsun && S.sun_oct != S.p.octave)
+        restrike = 1;                    /* OCT moved: all of it again, where it is now */
     for (i = 0; i < S.nsun; i++) {
         int keep = !restrike;
         for (j = 0; j < 4u && keep; j++)
             if (nv[j] == S.sun[i])
                 break;
         if (!keep || j == 4u)
-            o_off(ORR_SUN, S.sun[i] + o_oct(), 0);
+            o_off(ORR_SUN, S.sun_out[i], 0);
     }
     for (j = 0; j < 4u; j++) {
         int had = 0;
@@ -347,9 +365,25 @@ static void o_sun_update(int restrike, int32_t vel_add, uint8_t flags)
             o_note(ORR_SUN, nv[j] + o_oct(), vel - 4 * (int32_t)j + (int32_t)(o_r2() % 7u), ORR_HELD,
                    -0.5f + 0.333f * (float)j, (int32_t)(o_r2() % 400u) + (int32_t)j * 90, flags);
     }
-    for (j = 0; j < 4u; j++)
+    for (j = 0; j < 4u; j++) {
+        int32_t o = nv[j] + o_oct();
+        uint32_t same = 4u;
+        for (i = 0; i < S.nsun && !restrike; i++)
+            if (nv[j] == S.sun[i])
+                same = i;
+        if (same < 4u)
+            o = S.sun_out[same];
+        else
+            while (o > 108)
+                o -= 12;
+        S.sun_tmp[j] = (uint8_t)o;
+    }
+    for (j = 0; j < 4u; j++) {
         S.sun[j] = nv[j];
+        S.sun_out[j] = S.sun_tmp[j];
+    }
     S.nsun = 4;
+    S.sun_oct = S.p.octave;
 }
 
 /* make the chord: c relative to the key; colour from TENSION (+bonus) */
@@ -1486,7 +1520,12 @@ static int32_t o_canon_note(uint32_t k, uint32_t j, int32_t reg, int *ok)
     shift = 12 * ((reg + 6 - (int32_t)K.ctune[0] + 120) / 12 - 10);
     note += shift;
     *ok = 1;
-    return o_snap(note, o_chord_scale());
+    {                                     /* the player's notes as played, unless outside the key and the chord */
+        uint32_t m = S.ch.mask, i;
+        for (i = 0; i < S.W->nscale; i++)
+            m |= 1u << o_pc(S.key + S.W->scale[i]);
+        return o_snap(note, m);
+    }
 }
 static void o_key_event(uint8_t note, uint8_t vel)
 {
@@ -1644,6 +1683,11 @@ void orr_init(uint32_t seed, const orr_params_t *p)
     for (i = 0; i < ORR_MAX_PLANETS; i++)
         o_planet_cfg(i, 0);
     o_comet_reset();
+    {
+        uint8_t *k = (uint8_t *)&K;
+        for (i = 0; i < sizeof K; i++)
+            k[i] = 0;
+    }
     o_keys_reset();
 }
 void orr_set(const orr_params_t *p)
