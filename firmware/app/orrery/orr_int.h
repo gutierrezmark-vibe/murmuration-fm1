@@ -68,6 +68,7 @@ typedef struct {
     uint8_t sun_vel;             /* the pad's velocity at energy 0.5 */
     uint8_t runup_bars;          /* the conjunction's build: 2..4 bars */
     uint8_t moon_approach;       /* % chance of an approach note before a chord change */
+    uint8_t pdens;               /* the planets' bead density, % (VOID sparse, QUASAR busy) */
 } orr_world_t;
 
 /* world colours */

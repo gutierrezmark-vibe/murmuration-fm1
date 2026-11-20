@@ -123,6 +123,8 @@ int main(int argc, char **argv)
         spt = ORR_SR * 60.0f / (bpm * 96.0f);
         nmev = 0;
         memset(B, 0, sizeof B);
+        for (int i = 0; i < 1024; i++)
+            for (int d = 0; d < ORR_NDRUMS; d++) { memset(B[i].drum[d], '.', 16); B[i].drum[d][16] = 0; }
         orr_init(seed, &p);
         if (bars > 1024) bars = 1024;
         while (1) {
@@ -131,11 +133,7 @@ int main(int argc, char **argv)
             cur_bar = v.bar;
             if ((int)cur_bar >= bars) break;
             if ((int)cur_bar != lastbar) {
-                bar_t *b = &B[cur_bar];
                 lastbar = (int)cur_bar;
-                snprintf(b->chord, sizeof b->chord, "%s", v.chord);
-                snprintf(b->sec, sizeof b->sec, "%s", v.section);
-                for (int d = 0; d < ORR_NDRUMS; d++) { memset(b->drum[d], '.', 16); b->drum[d][16] = 0; }
                 if ((int)cur_bar == align_bar) orr_align();
                 if ((int)cur_bar == chord_bar) { orr_key_down(62, 90); orr_key_down(65, 90); orr_key_down(69, 90); orr_key_down(72, 90); }
                 if ((int)cur_bar == chord_bar + 2) { orr_key_up(62); orr_key_up(65); orr_key_up(69); orr_key_up(72); }
@@ -199,6 +197,13 @@ int main(int argc, char **argv)
                         strcat(b->chord, v.chord);
                     }
                 }
+            }
+            orr_view(&v);
+            if (v.bar < 1024 && !B[v.bar].sec[0]) {
+                char tmp[64];
+                snprintf(tmp, sizeof tmp, "%s%s%s", v.chord, B[v.bar].chord[0] ? " " : "", B[v.bar].chord);
+                if (!strstr(B[v.bar].chord, v.chord)) snprintf(B[v.bar].chord, sizeof B[v.bar].chord, "%s", tmp);
+                snprintf(B[v.bar].sec, sizeof B[v.bar].sec, "%s", v.section);
             }
             for (int k = 0; k < 5; k++) if (v.planet[k].active && B[cur_bar].nplan < k + 1) B[cur_bar].nplan = k + 1;
             blk++;

@@ -495,7 +495,7 @@ static void o_planet_cfg(uint32_t k, int keep_orbit)
         pl->stick = o[1];
         pl->off = pl->warp = 0.0f;
     }
-    d = 0.2f + 0.42f * S.se + (k == 0 ? 0.1f : 0.0f) - 0.05f * (float)k;
+    d = (0.2f + 0.42f * S.se + (k == 0 ? 0.1f : 0.0f) - 0.05f * (float)k) * (float)S.W->pdens * 0.01f;
     nb = (uint32_t)o_iclamp((int32_t)((float)pl->steps * d + 0.5f), 2, pl->steps < ORR_MAX_BEADS ? pl->steps : ORR_MAX_BEADS);
     pl->nb = (uint8_t)nb;
     pl->mask = 0;
@@ -688,7 +688,8 @@ static void o_drums_step(uint32_t step)
             vel = (int32_t)((float)vel * (0.72f + 0.28f * S.p.drums) * (0.8f + 0.3f * S.se)) + (int32_t)(o_r2() % 11u) - 5;
             o_drum(W->lane[lane], vel, O_LANE_PAN[lane], o_human() + ((step & 1u) ? (int32_t)o_swing() : 0),
                    (step % 4u == 0u) ? ORR_F_ACCENT : 0);
-        } else if (lane == 1u && S.dl >= 2u && (step & 1u) && o_f2() < 0.06f * (float)S.dl) {
+        } else if (lane == 1u && S.dl >= 2u && (step & 1u) && o_f2() < 0.06f * (float)S.dl &&
+                   (W->lane[1] == ORR_DRUM_SNARE || W->lane[1] == ORR_DRUM_RIM || W->lane[1] == ORR_DRUM_BRUSH)) {
             o_drum(W->lane[1], 18 + (int32_t)(o_r2() % 12u), O_LANE_PAN[1], o_human() + (int32_t)o_swing(), ORR_F_GHOST);
         }
     }
@@ -854,8 +855,12 @@ static void o_flare(void)
         o_planet_cfg(k, 0);               /* new orbits, all lined up for the next conjunction */
     o_orchestrate();
     if (!o_keys_hold()) {                 /* the surprise: deceptive / chromatic / a new key */
-        o_set_chord(&f->c, 1, 1, 22, ORR_F_FLARE);
+        orr_chord_t c = f->c;             /* (in the new key, so it is spelt that way) */
         S.key = (uint8_t)o_pc(S.key + f->key_shift);
+        c.root = (int8_t)o_pc(c.root - f->key_shift);
+        if (c.bass != NOB)
+            c.bass = (int8_t)o_pc(c.bass - f->key_shift);
+        o_set_chord(&c, 1, 1, 22, ORR_F_FLARE);
         S.bars_left = S.chord_bars = f->c.bars;
         o_pick_prog();
     } else
@@ -1213,6 +1218,8 @@ static void o_comet_bar(void)
     } else if (!C.active && !S.runup && bar >= C.rest_until && (S.sec_bar % 4u == 0u || S.sec_bar % 4u == 2u)) {
         float p = S.p.comets * (S.sec == ORR_SEC_ZENITH ? 1.1f : S.sec == ORR_SEC_AFTERGLOW ? 0.9f
                                 : S.sec == ORR_SEC_DAWN ? 0.35f : S.sec == ORR_SEC_DRIFT ? 0.6f : 0.8f);
+        if (C.dev == 0u && S.p.comets >= 0.15f && (S.sec == ORR_SEC_ASCENT || (S.sec == ORR_SEC_DAWN && S.sec_bar >= 4u)))
+            p = 1.0f;                     /* the first melody comes early: within the first minute */
         if (o_f1() < p) {
             uint32_t st = C.dev < 1u ? 0u : C.dev < 3u ? 1u : 2u;
             if (S.p.comets > 0.45f && S.sec_bar % 4u == 0u && o_f1() < S.p.comets && S.sec_len - S.sec_bar >= 8u)
@@ -1260,6 +1267,8 @@ static void o_comet_step(uint32_t step)
                 } else if (C.b_fl[i] & CN_STRONG)
                     note = o_snap(note, S.ch.mask);
             }
+            while (note > 86 + o_oct())
+                note -= 12;
             vel = 70 + (int32_t)(26.0f * S.se) + (pos % 16u == 0u ? 10 : 0) + ((C.b_fl[i] & CN_PEAK) ? 9 : 0) +
                   (int32_t)(o_r2() % 9u) - 4;
             gate = o_ticks((float)(C.b_dur[i] * O_TPS) * (float)S.W->comet_legato * 0.01f);
@@ -1626,7 +1635,7 @@ void orr_init(uint32_t seed, const orr_params_t *p)
     S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
     S.next_tick = 0.0f;
     S.ml = (uint8_t)(S.p.motion * 3.99f);
-    S.prog = (uint8_t)o_n1(ORR_NPROG);
+    S.prog = 0;                           /* (every world's first progression starts at home) */
     S.bars_left = 1;
     S.name[0][0] = S.name[1][0] = 0;
     S.ch.suffix = "";
