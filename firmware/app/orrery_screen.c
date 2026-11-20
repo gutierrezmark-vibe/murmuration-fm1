@@ -25,11 +25,13 @@
  * (the root in FONT_L, the quality in FONT_B: FONT_L has no lower case), the world and the section small at the
  * bottom with the bar's beats; the knob row over a dark glass band when asked.
  *
- * COST (240 MHz, measured on the host by screen_preview's counters, see plan/v3-log-screen.md): every pixel is
- * written once by the sky pass (57,600 px: a table lookup, a multiply, a dither: integer only), then about 6,000-
- * 12,000 additive/blended pixels for the scene on a calm frame and up to ~60,000 at the flare's peak (the bloom covers
- * the screen). No per-pixel float: floats only per vertex (about 450 orbit points a frame) and per body. Two 57.6 KB
- * DMA transfers a frame. */
+ * COST (measured on the host with the real composer, screen_preview's counters; plan/v3-log-screen.md): the sky pass
+ * writes every pixel once (57,600 px: two table lookups, a multiply, a dither; integer only), then the scene blends
+ * about 12,000-23,000 pixels on a calm frame, 24,000-37,000 busy or building, and 74,000-93,000 at a flare's peak
+ * (the bloom; it fades over ~2 bars). No per-pixel float: floats only per vertex (~500 orbit points a frame) and per
+ * body. The screen goes out in four 72-row bands, double-buffered in the canvas's two halves, so each band is drawn
+ * while the last one's SPI transfer runs (~21 ms a full screen at the panel's ~44 MHz). ORR_SCREEN_PLAIN_SKY drops
+ * the nebula if it is ever needed. */
 #include "orrery/orrery.h"
 
 #define ORR_NEVER 0xFFFFFFFFu
@@ -913,7 +915,7 @@ static void os_sun(const os_world_t *w, uint32_t style)
     float g = orsc.glow, R = (7.5f + 1.6f * g) * w->size, cx = (float)OS_OX, cy = (float)OS_OY;
     float beat = (1.0f - orsc.beat_phase) * (1.0f - orsc.beat_phase);
     uint32_t k, nray = style == SUN_ECLIPSE ? 40u : style == SUN_VOID ? 10u : 28u;
-    os_glow(cx, cy, (40.0f + 22.0f * g) * w->size + (style == SUN_SOLSTICE ? 20.0f : 0.0f), w->halo,
+    os_glow(cx, cy, (40.0f + 22.0f * g) * (style == SUN_SOLSTICE ? 1.1f : w->size), w->halo,
             (style == SUN_VOID ? 60u : 110u) + (uint32_t)(100.0f * g));
     if (style != SUN_ECLIPSE)
         os_glow(cx, cy, R * 2.4f, os_mix(w->edge, w->core, 0.4f), 170u + (uint32_t)(80.0f * g));
@@ -922,9 +924,9 @@ static void os_sun(const os_world_t *w, uint32_t style)
             float ang = (float)k / 10.0f + orsc.t * 0.004f, L = 70.0f + 30.0f * os_sinf(orsc.t * 0.07f + (float)k * 0.31f);
             float ux = os_cosf(ang), uy = os_sinf(ang), px = -uy, py = ux;
             int32_t j;
-            for (j = -3; j <= 3; j++)
-                os_line(cx + px * (float)j, cy + py * (float)j, cx + ux * L + px * (float)j * 2.5f,
-                        cy + uy * L + py * (float)j * 2.5f, w->accent, 30 - 6 * (j < 0 ? -j : j), 0);
+            for (j = -2; j <= 2; j++)
+                os_line(cx + px * (float)j, cy + py * (float)j, cx + ux * L + px * (float)j * 3.5f,
+                        cy + uy * L + py * (float)j * 3.5f, w->accent, 34 - 8 * (j < 0 ? -j : j), 0);
         }
     for (k = 0; k < nray; k++) {         /* the corona: rays of breathing length, slowly turning */
         uint32_t h = os_hash(k * 131u + 7u);
