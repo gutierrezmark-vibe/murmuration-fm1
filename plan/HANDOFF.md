@@ -1,5 +1,12 @@
 # Handoff prompt: paste this into a new chat
 
+> **20 Nov 2026: v3 status (newest).**
+> - Sound is done; CI is green on v3-sound and v3-fw.
+> - Screen is far along on the real orrery.h. The fw scaffolding is green (RAM ~10 KB left for composer + screen).
+> - **The blocker is the composer:** only orrery.h is pushed (dbda1e8); orrery.c/worlds.c were never saved. It hung twice on `find /` (don't do that).
+> - Mark said "go" on 20 Nov. The composer and v3-fw helpers were resumed (composer in 6 small pushed steps; fw merges screen/sound, wires events, then emulator, CPU, demo WAV). Screen and sound helpers are idle; resume screen once orrery.c lands to re-render previews from the real composer.
+> - /tmp/orrery-sound WAVs were wiped; regenerate with `firmware/tests/host/sound_test.sh` on v3-sound.
+
 > **16 Nov 2026, later: v3 "ORRERY" UNDER WAY (newest; read this first).** Mark found v2 boring too and gave FULL
 > CREATIVE CONTROL ("wow me"). v3 = a solar system that plays a whole piece: sun pad + voice-led progressions, planets as
 > phasing arpeggios, moon bass, comet melodies, form (sections), conjunction FLARES, keys re-harmonize / canon, 8 worlds,
