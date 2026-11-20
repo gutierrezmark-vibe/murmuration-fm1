@@ -557,10 +557,12 @@ static void o_planet_fire(uint32_t k, uint32_t s)
 {
     o_planet_t *pl = &S.pl[k];
     uint32_t j = o_popc(pl->mask & ((1u << s) - 1u));
-    int32_t note = o_planet_note(k, j), vel, gate, delay = o_human();
+    int32_t note, vel, gate, delay;
     float ang = O_TWO_PI * (float)s / (float)pl->steps, rad = 0.3f + 0.17f * (float)k;
     if (pl->presence < 0.04f)
         return;
+    note = o_planet_note(k, j);
+    delay = o_human();
     vel = 58 + (int32_t)(34.0f * S.se) + (j == 0 ? 16 : (s % 4u == 0u ? 7 : 0)) + (int32_t)(o_r2() % 13u) - 6;
     if (o_f2() < 0.12f)
         vel -= 22;                       /* a ghost */
@@ -996,18 +998,574 @@ static void o_tick_run(int32_t off)
     S.tick++;
 }
 
-/* ==== COMET + KEYS (stub: replaced next) ==== */
-static void o_comet_bar(void) {}
-static void o_comet_step(uint32_t step) { (void)step; }
-static void o_comet_flare(void) {}
-static void o_keys_tick(void) {}
-static int o_keys_hold(void) { return 0; }
-static int32_t o_canon_note(uint32_t k, uint32_t j, int32_t reg, int *ok) { (void)k; (void)j; (void)reg; *ok = 0; return 0; }
-static void o_keys_reset(void) {}
-static void o_comet_view(orr_view_t *v) { v->comet_active = 0; v->tail_n = 0; }
-void orr_key_down(uint8_t note, uint8_t vel) { (void)note; (void)vel; }
-void orr_key_up(uint8_t note) { (void)note; }
-/* ==== end of the stub ==== */
+/* ==== COMET (melody) ====
+ * A motif (3-6 notes from the world's rhythm and contour tables, or the player's tune) is stated and developed in
+ * 4- or 8-bar phrases: statement, sequence, inversion, displacement, fragmentation, augmentation, extension,
+ * answer (call and response), cadence; rests between. Degrees are steps of the chord's scale from an anchor (a
+ * chord tone of the chord sounding), so every statement follows the harmony; strong beats land on chord tones. */
+enum { OP_RS, OP_ST, OP_SQ, OP_SD, OP_IV, OP_DP, OP_EX, OP_FR, OP_AU, OP_CO, OP_CA, OP_AN, OP_LT };
+#define CN_STRONG 0x01
+#define CN_CAD    0x02
+#define CN_LIT    0x04
+#define CN_PEAK   0x08
+#define O_MAXM    16
+
+static const uint8_t O_T4[5][4] = {{OP_ST, OP_RS, OP_AN, OP_RS}, {OP_ST, OP_SQ, OP_ST, OP_CA}, {OP_ST, OP_RS, OP_SQ, OP_CA},
+                                   {OP_FR, OP_FR, OP_EX, OP_RS}, {OP_AU, OP_CO, OP_AN, OP_CA}};
+static const uint8_t O_T8[3][8] = {{OP_ST, OP_RS, OP_SQ, OP_RS, OP_ST, OP_IV, OP_EX, OP_CA},
+                                   {OP_ST, OP_AN, OP_SQ, OP_AN, OP_DP, OP_RS, OP_EX, OP_CA},
+                                   {OP_AU, OP_CO, OP_SQ, OP_RS, OP_ST, OP_DP, OP_FR, OP_CA}};
+static const uint8_t O_TFLARE[4] = {OP_AU, OP_CO, OP_SQ, OP_CA};
+static const uint8_t O_TTUNE[4] = {OP_LT, OP_RS, OP_ST, OP_CA};
+/* motif rhythms (16th durations, 0 ends), by pace */
+static const uint8_t O_RHY[3][6][7] = {
+    {{4, 4, 8}, {6, 2, 8}, {4, 2, 2, 8}, {8, 4, 4}, {3, 3, 2, 8}, {2, 2, 4, 8}},
+    {{3, 3, 2, 4, 4}, {2, 2, 4, 8}, {2, 1, 1, 4, 8}, {3, 1, 4, 8}, {2, 2, 2, 2, 8}, {4, 2, 2, 4, 4}},
+    {{1, 1, 2, 2, 2, 8}, {2, 1, 1, 2, 2, 8}, {1, 1, 1, 1, 4, 8}, {3, 3, 2, 2, 6}, {2, 2, 1, 1, 2, 8}, {1, 2, 1, 4, 8}}};
+/* melodic contours (scale steps from the anchor), by length 3..6: steps, one leap that turns back, singable */
+static const int8_t O_CT3[5][3] = {{0, 4, 2}, {0, -1, 2}, {0, 2, 4}, {4, 2, 0}, {0, 3, 1}};
+static const int8_t O_CT4[6][4] = {{0, 1, 2, -1}, {0, 4, 3, 1}, {0, -1, 0, 4}, {0, 2, 1, -2}, {2, 1, 0, 4}, {0, 3, 2, 0}};
+static const int8_t O_CT5[6][5] = {{0, 3, 2, 4, 3}, {0, -2, -1, 1, 0}, {4, 3, 1, 2, 0}, {0, 1, 4, 2, 1}, {0, 2, 4, 3, 1}, {0, -1, 2, 1, 4}};
+static const int8_t O_CT6[6][6] = {{0, 1, 2, 4, 2, 1}, {0, 2, 1, 3, 2, 4}, {4, 2, 3, 1, 2, 0}, {0, -1, 0, 2, 4, 3}, {0, 3, 2, 1, 2, -1}, {0, 1, 0, 4, 3, 2}};
+
+static struct {
+    uint8_t n, span, tune, tune_first, tune_req, flare_req;   /* the motif */
+    int8_t  deg[O_MAXM], semi[O_MAXM];
+    uint8_t on[O_MAXM], dur[O_MAXM];
+    uint8_t active, len, bar_i, dir, dev;                     /* the phrase */
+    uint8_t ops[8];
+    uint32_t start_tick, rest_until, stmt_bar;
+    uint8_t bn;                                               /* the statement playing */
+    uint8_t b_on[O_MAXM + 2], b_dur[O_MAXM + 2], b_fl[O_MAXM + 2];
+    int8_t  b_deg[O_MAXM + 2], b_semi[O_MAXM + 2];
+    int8_t  centre_off;
+    float   glow;
+    uint8_t last;
+} C;
+
+#define O_KR 16
+static struct {
+    volatile uint8_t rn[O_KR], rv[O_KR];
+    volatile uint8_t rh, rt;
+    uint8_t held[10], nheld, chord, necho;
+    uint32_t t_down[10], group_t, last_t;
+    uint8_t echo[10];
+    uint8_t tune[O_MAXM], tune_n, ctn, canon_bars;
+    uint32_t tune_t[O_MAXM];
+    uint8_t ctune[O_MAXM];
+    uint16_t ccount[ORR_MAX_PLANETS];
+} K;
+
+static void o_motif_new(void)
+{
+    uint32_t r = o_n1(6), i, at = 0;
+    const uint8_t *rh = O_RHY[S.W->comet_pace % 3u][r];
+    for (i = 0; i < 7u && rh[i]; i++) {
+        C.on[i] = (uint8_t)at;
+        C.dur[i] = rh[i];
+        at += rh[i];
+    }
+    C.n = (uint8_t)i;
+    C.span = (uint8_t)at;
+    r = o_n1(6);                          /* one contour for the whole motif */
+    for (i = 0; i < C.n; i++)
+        C.deg[i] = C.n == 3u ? O_CT3[r % 5u][i] : C.n == 4u ? O_CT4[r][i] : C.n == 5u ? O_CT5[r][i] : O_CT6[r][i];
+    C.tune = 0;
+    C.dev = 0;
+}
+/* the chord's scale: the world's mode in the key, its notes a half step from a chord tone swapped for the tone */
+static uint32_t o_chord_scale(void)
+{
+    uint32_t m = S.ch.mask, i;
+    for (i = 0; i < S.W->nscale; i++) {
+        uint32_t pc = o_pc(S.key + S.W->scale[i]);
+        if (!(m & (1u << pc)) && !(S.ch.mask & (1u << ((pc + 1u) % 12u))) && !(S.ch.mask & (1u << ((pc + 11u) % 12u))))
+            m |= 1u << pc;
+    }
+    return m;
+}
+static int32_t o_scale_walk(int32_t from, int32_t steps, uint32_t m)
+{
+    int32_t n = from;
+    while (steps > 0) {
+        do n++; while (!(m & (1u << o_pc(n))));
+        steps--;
+    }
+    while (steps < 0) {
+        do n--; while (!(m & (1u << o_pc(n))));
+        steps++;
+    }
+    return n;
+}
+static int32_t o_snap(int32_t n, uint32_t m)    /* the nearest note of the mask (up first) */
+{
+    int32_t d;
+    for (d = 0; d < 7; d++) {
+        if (m & (1u << o_pc(n + d)))
+            return n + d;
+        if (m & (1u << o_pc(n - d)))
+            return n - d;
+    }
+    return n;
+}
+/* a statement of the motif, changed by op, into the b_ arrays (onsets 0..31 from its bar) */
+static void o_statement(uint32_t op)
+{
+    uint32_t i, n = C.n, k = 0;
+    int32_t lo = 99, hi = -99;
+    for (i = 0; i < n; i++) {
+        lo = C.deg[i] < lo ? C.deg[i] : lo;
+        hi = C.deg[i] > hi ? C.deg[i] : hi;
+    }
+    if (op == OP_FR) {                    /* the head, twice */
+        uint32_t h = n > 3u ? (n + 1u) / 2u : 2u, rep;
+        for (rep = 0; rep < 2u; rep++)
+            for (i = 0; i < h && k < O_MAXM; i++) {
+                C.b_on[k] = (uint8_t)(C.on[i] + rep * 8u);
+                C.b_dur[k] = (uint8_t)(C.dur[i] > 4u ? 4u : C.dur[i]);
+                C.b_deg[k] = (int8_t)(C.deg[i] + (int32_t)rep);
+                C.b_fl[k] = 0;
+                C.b_semi[k] = C.semi[i];
+                k++;
+            }
+    } else {
+        for (i = 0; i < n && k < O_MAXM; i++) {
+            int32_t on = C.on[i], dur = C.dur[i], dg = C.deg[i];
+            switch (op) {
+            case OP_SQ: dg += 2; break;
+            case OP_SD: dg -= 2; break;
+            case OP_IV: dg = 2 * C.deg[0] - dg; break;
+            case OP_DP: on += 2; break;
+            case OP_AU: on *= 2; dur *= 2; break;
+            case OP_AN: dg = C.deg[n - 1u] - (dg - C.deg[0]); break;
+            default: break;
+            }
+            if (on >= 32)
+                break;
+            C.b_on[k] = (uint8_t)on;
+            C.b_dur[k] = (uint8_t)dur;
+            C.b_deg[k] = (int8_t)dg;
+            C.b_semi[k] = C.semi[i];
+            C.b_fl[k] = (uint8_t)((op == OP_LT ? CN_LIT : 0) | (C.deg[i] == hi && hi > lo ? CN_PEAK : 0));
+            k++;
+        }
+        if (op == OP_EX && k && k + 2u <= O_MAXM) {   /* extended: two more notes, falling home */
+            uint32_t at = C.b_on[k - 1u] + (C.b_dur[k - 1u] > 2u ? 2u : C.b_dur[k - 1u]);
+            int32_t dg = C.b_deg[k - 1u];
+            C.b_dur[k - 1u] = (uint8_t)(at - C.b_on[k - 1u]);
+            if (at + 4u <= 31u) {
+                C.b_on[k] = (uint8_t)at, C.b_dur[k] = 2, C.b_deg[k] = (int8_t)(dg + (dg > 0 ? -1 : 1)), C.b_fl[k] = 0, k++;
+                C.b_on[k] = (uint8_t)(at + 2u), C.b_dur[k] = 6, C.b_deg[k] = 0, C.b_fl[k] = CN_CAD, k++;
+            }
+        }
+    }
+    if (k && (op == OP_CA || op == OP_AN)) {  /* landing: the last note on the root / 3rd, held to the bar's end */
+        uint32_t end = C.b_on[k - 1u] < 16u ? 16u : 32u;
+        C.b_fl[k - 1u] |= CN_CAD;
+        C.b_dur[k - 1u] = (uint8_t)(end - C.b_on[k - 1u]);
+    }
+    for (i = 0; i < k; i++)
+        if (C.b_on[i] % 8u == 0u || i == 0u || i + 1u == k)
+            C.b_fl[i] |= CN_STRONG;
+    C.bn = (uint8_t)k;
+}
+static void o_phrase_start(const uint8_t *ops, uint32_t len)
+{
+    uint32_t i;
+    C.active = 1;
+    C.len = (uint8_t)len;
+    C.bar_i = 0;
+    C.dir ^= 1u;
+    C.start_tick = S.tick;
+    for (i = 0; i < len; i++)
+        C.ops[i] = ops[i];
+    if (C.span > 16u)                     /* a long motif (a tune): its statements take two bars */
+        for (i = 0; i + 1u < len; i++)
+            if (C.ops[i] == OP_LT || C.ops[i] == OP_ST || C.ops[i] == OP_AU) {
+                C.ops[i + 1u] = OP_CO;
+                i++;
+            }
+    C.centre_off = (int8_t)(S.sec == ORR_SEC_ZENITH ? 3 : S.sec == ORR_SEC_AFTERGLOW || S.sec == ORR_SEC_DAWN ? -2 : 0);
+}
+static int o_keys_busy(void);
+static void o_comet_bar(void)
+{
+    uint32_t bar = o_bar(), op;
+    if (C.active && ++C.bar_i >= C.len) {
+        C.active = 0;
+        C.dev++;
+        C.rest_until = bar + 1u + (uint32_t)((1.0f - S.p.comets) * 4.0f) + o_n1(2);
+    }
+    if (S.p.comets < 0.02f || o_keys_busy()) {
+        C.flare_req = 0;
+        if (!o_keys_busy())
+            C.active = 0;
+        return;
+    }
+    if (C.flare_req) {                    /* the flare: the motif, augmented, triumphant */
+        C.flare_req = 0;
+        if (S.nflare % 2u == 0u && !C.tune)
+            o_motif_new();
+        o_phrase_start(O_TFLARE, 4);
+    } else if (C.tune_req && !S.runup) {  /* the player's tune comes back, as it was played */
+        C.tune_req = 0;
+        o_phrase_start(O_TTUNE, 4);
+    } else if (!C.active && !S.runup && bar >= C.rest_until && (S.sec_bar % 4u == 0u || S.sec_bar % 4u == 2u)) {
+        float p = S.p.comets * (S.sec == ORR_SEC_ZENITH ? 1.1f : S.sec == ORR_SEC_AFTERGLOW ? 0.9f
+                                : S.sec == ORR_SEC_DAWN ? 0.35f : S.sec == ORR_SEC_DRIFT ? 0.6f : 0.8f);
+        if (o_f1() < p) {
+            uint32_t st = C.dev < 1u ? 0u : C.dev < 3u ? 1u : 2u;
+            if (S.p.comets > 0.45f && S.sec_bar % 4u == 0u && o_f1() < S.p.comets && S.sec_len - S.sec_bar >= 8u)
+                o_phrase_start(O_T8[st == 0u ? 0u : o_n1(st == 1u ? 2u : 3u)], 8);
+            else
+                o_phrase_start(O_T4[st == 0u ? (o_r1() & 1u ? 0u : 2u) : o_n1(st == 1u ? 3u : 5u)], 4);
+        }
+    }
+    if (S.runup && C.active && C.ops[C.bar_i] != OP_CO)   /* the build: the melody gives way */
+        C.active = 0;
+    if (!C.active)
+        return;
+    op = C.ops[C.bar_i];
+    if (op == OP_CO)
+        return;
+    C.stmt_bar = bar;
+    if (op == OP_RS) {
+        C.bn = 0;
+        return;
+    }
+    if (op == OP_LT && !C.tune)
+        op = OP_ST;
+    o_statement(op);
+    if (op == OP_SQ && C.len == 8u && C.bar_i >= 4u)
+        C.centre_off = (int8_t)(C.centre_off + 2);   /* the second half climbs */
+}
+static void o_comet_step(uint32_t step)
+{
+    uint32_t i, pos;
+    if (!C.active || !C.bn || o_bar() < C.stmt_bar)
+        return;
+    pos = (o_bar() - C.stmt_bar) * 16u + step;
+    for (i = 0; i < C.bn; i++)
+        if (C.b_on[i] == pos) {
+            uint32_t m = o_chord_scale();
+            int32_t centre = S.W->comet_reg + C.centre_off + o_oct(), note, vel, gate, delay = o_human();
+            int32_t anchor = o_snap(centre, S.ch.mask);
+            if (C.b_fl[i] & CN_LIT)
+                note = C.tune_first + C.b_semi[i];
+            else {
+                note = o_scale_walk(anchor, C.b_deg[i], m);
+                if (C.b_fl[i] & CN_CAD) {   /* home: the root or the 3rd, whichever is nearer */
+                    uint32_t home = (1u << S.ch.root) | (1u << o_pc((int32_t)S.ch.root + S.ch.iv[1]));
+                    note = o_snap(note, home);
+                } else if (C.b_fl[i] & CN_STRONG)
+                    note = o_snap(note, S.ch.mask);
+            }
+            vel = 70 + (int32_t)(26.0f * S.se) + (pos % 16u == 0u ? 10 : 0) + ((C.b_fl[i] & CN_PEAK) ? 9 : 0) +
+                  (int32_t)(o_r2() % 9u) - 4;
+            gate = o_ticks((float)(C.b_dur[i] * O_TPS) * (float)S.W->comet_legato * 0.01f);
+            if (step & 1u)
+                delay += (int32_t)o_swing();
+            o_note(ORR_COMET, note, vel, gate, C.dir ? 0.2f : -0.2f, delay, (C.b_fl[i] & CN_STRONG) ? ORR_F_ACCENT : 0);
+            C.glow = 1.0f;
+            C.last = (uint8_t)o_iclamp(note, 0, 127);
+        }
+    C.glow *= 0.92f;
+}
+static void o_comet_flare(void) { C.flare_req = S.p.comets >= 0.02f; }
+static void o_comet_view(orr_view_t *v)
+{
+    float p, ys = C.dir ? 1.0f : -1.0f, xs = C.dir ? 1.0f : -1.0f, tot = (float)C.len * (float)O_TPBAR;
+    uint32_t k;
+    v->comet_active = C.active;
+    v->tail_n = 0;
+    v->held_chord = K.chord;
+    v->tune_len = K.tune_n;
+    v->canon = K.canon_bars > 0u;
+    v->comet_glow = C.glow;
+    if (!C.active) {
+        v->comet_x = v->comet_y = 0.0f;
+        return;
+    }
+    p = o_clamp((float)(S.tick - C.start_tick) / tot, 0.0f, 1.0f);
+    v->comet_x = xs * (-1.15f + 2.3f * p);
+    v->comet_y = ys * (0.85f - 2.6f * p * (1.0f - p));
+    for (k = 0; k < ORR_TAIL_N; k++) {
+        float q = p - 0.008f * (float)(k + 1u);
+        if (q < 0.0f)
+            break;
+        v->tail_x[k] = xs * (-1.15f + 2.3f * q);
+        v->tail_y[k] = ys * (0.85f - 2.6f * q * (1.0f - q));
+        v->tail_n = (uint8_t)(k + 1u);
+    }
+}
+
+/* ==== KEYS ====
+ * Keys come in through a little ring (any task) and are read at the next tick. A chord (2+ keys within 80 ms, or
+ * held together 200 ms) re-harmonizes at once and holds while held; single notes are echoed (COMET) and collected
+ * as a tune (each within 1.5 s of the last, up to 16): when it ends, the comet plays it back and the planets sing
+ * it as a canon; one note alone sets the key centre for the next chord change. */
+
+static uint32_t o_now(void) { return S.samples - S.last_n + (uint32_t)(S.toff > 0 ? S.toff : 0); }
+static int o_keys_hold(void) { return K.chord; }
+static int o_keys_busy(void) { return K.nheld > 0u || K.tune_n > 0u; }
+static void o_comet_reset(void)
+{
+    uint8_t *b = (uint8_t *)&C;
+    uint32_t i;
+    for (i = 0; i < sizeof C; i++)
+        b[i] = 0;
+    o_motif_new();
+}
+static void o_keys_reset(void)
+{
+    K.nheld = K.chord = K.necho = K.tune_n = 0;
+    K.rh = K.rt;
+}
+static void o_echo_off(uint8_t note)
+{
+    uint32_t i;
+    for (i = 0; i < K.necho; i++)
+        if (K.echo[i] == note) {
+            o_off(ORR_COMET, note, 0);
+            K.echo[i] = K.echo[--K.necho];
+            return;
+        }
+}
+/* the held keys as the chord: root by the best-fitting shape (the lowest note breaks ties), the lowest note the
+ * bass; every voice from the keys' own pitch classes */
+typedef struct {
+    uint16_t m;
+    uint8_t fam;
+    const char *nm;
+} o_shape_t;
+static const o_shape_t O_SHAPE[] = {
+    {0x091, FAM_MAJ, ""}, {0x089, FAM_MIN, "m"}, {0x049, FAM_DIM, "dim"}, {0x111, FAM_AUG, "aug"}, {0x085, FAM_SUS2, "sus2"},
+    {0x0A1, FAM_SUS4, "sus4"}, {0x491, FAM_DOM, "7"}, {0x891, FAM_MAJ, "maj7"}, {0x489, FAM_MIN, "m7"},
+    {0x449, FAM_HDIM, "m7b5"}, {0x249, FAM_DIM, "dim7"}, {0x095, FAM_MAJ, "add9"}, {0x08D, FAM_MIN, "madd9"},
+    {0x495, FAM_DOM, "9"}, {0x895, FAM_MAJ, "maj9"}, {0x48D, FAM_MIN, "m9"}, {0x291, FAM_MAJ, "6"}, {0x289, FAM_MIN, "m6"},
+    {0x4A1, FAM_SUS4, "7sus4"}, {0x889, FAM_MMAJ, "m(maj7)"}, {0x081, FAM_SUS4, "5"}, {0x011, FAM_MAJ, ""},
+    {0x009, FAM_MIN, "m"}, {0x4A5, FAM_SUS4, "9sus4"}, {0x8D1, FAM_MAJ, "maj7#11"}, {0x4A9, FAM_MIN, "m11"}};
+static void o_reharm(void)
+{
+    uint32_t i, j, held = 0, lo = 127, best_r = 0, bi = 0;
+    int32_t best = -999;
+    for (i = 0; i < K.nheld; i++) {
+        held |= 1u << (K.held[i] % 12u);
+        if (K.held[i] < lo)
+            lo = K.held[i];
+    }
+    for (i = 0; i < 12u; i++) {
+        uint32_t rel;
+        if (!(held >> i & 1u))
+            continue;
+        rel = ((held >> i) | (held << (12u - i))) & 0xFFFu;
+        for (j = 0; j < sizeof O_SHAPE / sizeof O_SHAPE[0]; j++) {
+            int32_t sc = 3 * (int32_t)o_popc(rel & O_SHAPE[j].m) - 4 * (int32_t)o_popc(O_SHAPE[j].m & ~rel) -
+                         2 * (int32_t)o_popc(rel & ~(uint32_t)O_SHAPE[j].m) + (i == lo % 12u ? 1 : 0);
+            if (sc > best) {
+                best = sc;
+                best_r = i;
+                bi = j;
+            }
+        }
+    }
+    S.ch.root = (uint8_t)best_r;
+    S.ch.bass = (uint8_t)(lo % 12u);
+    S.ch.fam = O_SHAPE[bi].fam;
+    S.ch.lvl = 1;
+    S.ch.sus = 0;
+    S.ch.suffix = O_SHAPE[bi].nm;
+    S.ch.mask = (uint16_t)held;
+    S.ch.n = 0;
+    {                                     /* stacked: 2nds become 9ths, 4ths 11ths, 6ths 13ths over a 7th */
+        uint32_t rel = ((held >> best_r) | (held << (12u - best_r))) & 0xFFFu, third = rel & 0x18u, sev = rel & 0xC00u;
+        static const uint8_t ORDER[12] = {0, 3, 4, 7, 6, 8, 10, 11, 9, 2, 1, 5};
+        for (j = 0; j < 12u && S.ch.n < 6u; j++) {
+            uint32_t iv = ORDER[j];
+            if (!(rel >> iv & 1u))
+                continue;
+            if (iv == 9u && (S.ch.fam == FAM_DIM))
+                ;
+            else if ((iv == 1u || iv == 2u) && third)
+                iv += 12u;
+            else if (iv == 5u && third)
+                iv += 12u;
+            else if (iv == 9u && sev)
+                iv += 12u;
+            S.ch.iv[S.ch.n++] = (int8_t)iv;
+        }
+    }
+    o_name_chord();
+    o_sun_update(0, 6, ORR_F_KEY);
+    o_info(ORR_EV_CHORD, S.ch.root);
+    S.sun_bloom = 1.0f;
+    S.chord_count++;
+    o_note(ORR_MOON, o_bass_note(S.ch.bass), 100, o_ticks((float)O_TPBAR), 0.0f, 0, ORR_F_KEY);
+    S.moon_glow = 1.0f;
+}
+static void o_chord_start(void)
+{
+    uint32_t i;
+    K.chord = 1;
+    K.canon_bars = 0;
+    while (K.necho)                       /* those notes were a chord, not a tune */
+        o_echo_off(K.echo[0]);
+    for (i = 0; i + 1u < K.nheld && K.tune_n; i++)
+        K.tune_n--;
+    if (K.tune_n)
+        K.tune_n--;
+    o_reharm();
+}
+static void o_chord_end(void)
+{
+    uint32_t i;
+    K.chord = 0;
+    for (i = 0; i < S.W->plen[S.prog]; i++)   /* carry on from the progression's chord nearest the held one */
+        if (o_pc(S.key + S.W->prog[S.prog][i].root) == S.ch.root) {
+            S.pidx = (uint8_t)((i + 1u) % S.W->plen[S.prog]);
+            break;
+        }
+    S.bars_left = 1;
+}
+static void o_adopt_tune(void)
+{
+    uint32_t i, n = K.tune_n, at = 0;
+    float st = (float)O_TPS * S.spt;
+    C.n = (uint8_t)n;
+    C.tune = 1;
+    C.tune_first = K.tune[0];
+    for (i = 0; i < n; i++) {
+        int32_t semi = (int32_t)K.tune[i] - (int32_t)K.tune[0], ioi = 4;
+        C.semi[i] = (int8_t)o_iclamp(semi, -36, 36);
+        C.deg[i] = (int8_t)((semi * 7 + (semi >= 0 ? 6 : -6)) / 12);
+        if (i + 1u < n)
+            ioi = o_iclamp((int32_t)((float)(K.tune_t[i + 1u] - K.tune_t[i]) / st + 0.5f), 1, 8);
+        C.on[i] = (uint8_t)o_iclamp((int32_t)at, 0, 255);
+        C.dur[i] = (uint8_t)ioi;
+        at += (uint32_t)ioi;
+    }
+    while (at > 32u) {                    /* too long for two bars: tighter */
+        at = 0;
+        for (i = 0; i < n; i++) {
+            C.dur[i] = (uint8_t)(C.dur[i] > 1u ? C.dur[i] / 2u : 1u);
+            C.on[i] = (uint8_t)at;
+            at += C.dur[i];
+        }
+        if (at > 32u && C.n > 8u)
+            n = C.n = (uint8_t)(C.n - 1u);
+    }
+    C.span = (uint8_t)at;
+    C.dev = 0;
+    C.tune_req = 1;
+    C.active = 0;
+    K.ctn = (uint8_t)n;                   /* the planets' canon */
+    for (i = 0; i < n; i++)
+        K.ctune[i] = K.tune[i];
+    for (i = 0; i < ORR_MAX_PLANETS; i++)
+        K.ccount[i] = 0;
+    K.canon_bars = 16;
+}
+static int32_t o_canon_note(uint32_t k, uint32_t j, int32_t reg, int *ok)
+{
+    int32_t note, shift;
+    (void)j;
+    *ok = 0;
+    if (!K.canon_bars || K.chord || !K.ctn)
+        return 0;
+    note = K.ctune[K.ccount[k] % K.ctn];
+    K.ccount[k]++;
+    shift = 12 * ((reg + 6 - (int32_t)K.ctune[0] + 120) / 12 - 10);
+    note += shift;
+    *ok = 1;
+    return o_snap(note, o_chord_scale());
+}
+static void o_key_event(uint8_t note, uint8_t vel)
+{
+    uint32_t now = o_now(), i;
+    if (vel) {
+        if (K.nheld >= 10u)
+            return;
+        if (!K.nheld)
+            K.group_t = now;
+        K.held[K.nheld] = note;
+        K.t_down[K.nheld++] = now;
+        if (K.chord)
+            o_reharm();
+        else if (K.nheld >= 2u && now - K.group_t <= 3528u)   /* 80 ms */
+            o_chord_start();
+        else {
+            if (K.tune_n && now - K.last_t > 66150u)        /* (a stale tune: begin again) */
+                K.tune_n = 0;
+            if (K.necho < 10u) {
+                o_note(ORR_COMET, note, vel, ORR_HELD, 0.0f, 0, ORR_F_KEY);
+                K.echo[K.necho++] = note;
+            }
+            if (K.tune_n < O_MAXM) {
+                K.tune[K.tune_n] = note;
+                K.tune_t[K.tune_n++] = now;
+            }
+            K.last_t = now;
+        }
+    } else {
+        for (i = 0; i < K.nheld; i++)
+            if (K.held[i] == note) {
+                K.held[i] = K.held[K.nheld - 1u];
+                K.t_down[i] = K.t_down[--K.nheld];
+                break;
+            }
+        o_echo_off(note);
+        if (K.chord) {
+            if (!K.nheld)
+                o_chord_end();
+            else
+                o_reharm();
+        }
+    }
+}
+static void o_keys_tick(void)
+{
+    uint32_t now = o_now();
+    while (K.rt != K.rh) {
+        uint8_t t = K.rt;
+        o_key_event(K.rn[t], K.rv[t]);
+        K.rt = (uint8_t)((t + 1u) % O_KR);
+    }
+    if (!K.chord && K.nheld >= 2u) {      /* held together a while: a chord after all */
+        uint32_t i, newest = 0;
+        for (i = 0; i < K.nheld; i++)
+            if (now - K.t_down[i] < now - K.t_down[newest])
+                newest = i;
+        if (now - K.t_down[newest] > 8820u)   /* 200 ms */
+            o_chord_start();
+    }
+    if (K.tune_n && !K.nheld && !K.chord && now - K.last_t > 66150u) {   /* 1.5 s: the tune is over */
+        if (K.tune_n >= 2u)
+            o_adopt_tune();
+        else
+            S.key_pending = (uint8_t)o_pc((int32_t)K.tune[0] - (int32_t)S.W->scale[0]);
+        K.tune_n = 0;
+    }
+    if (o_tib() == 0u && K.canon_bars)
+        K.canon_bars--;
+}
+void orr_key_down(uint8_t note, uint8_t vel)
+{
+    uint8_t h = K.rh, nx = (uint8_t)((h + 1u) % O_KR);
+    if (nx == K.rt)
+        return;
+    K.rn[h] = (uint8_t)(note & 127u);
+    K.rv[h] = vel ? (uint8_t)(vel & 127u) : 1u;
+    K.rh = nx;
+}
+void orr_key_up(uint8_t note)
+{
+    uint8_t h = K.rh, nx = (uint8_t)((h + 1u) % O_KR);
+    if (nx == K.rt)
+        return;
+    K.rn[h] = (uint8_t)(note & 127u);
+    K.rv[h] = 0;
+    K.rh = nx;
+}
 
 /* ---- the public calls ---- */
 void orr_defaults(orr_params_t *p)
@@ -1076,6 +1634,7 @@ void orr_init(uint32_t seed, const orr_params_t *p)
     o_energy();
     for (i = 0; i < ORR_MAX_PLANETS; i++)
         o_planet_cfg(i, 0);
+    o_comet_reset();
     o_keys_reset();
 }
 void orr_set(const orr_params_t *p)
