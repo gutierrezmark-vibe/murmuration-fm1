@@ -1,5 +1,10 @@
 # Handoff prompt: paste this into a new chat
 
+> **WHY SESSIONS "DROP" (diagnosed 20 Nov):** Brio (2.1.1) stops a session exactly **10 minutes after the main chat
+> goes idle** (its watchdog `idleStopAfterSeconds`), even while background helpers are still working; that kills them.
+> Every drop matched to the second. Fix: while helpers run, the main chat must stay busy (wait on them in the turn,
+> posting short progress lines) instead of ending the turn. Not a crash, not memory.
+
 > **20 Nov 2026: v3 status (newest).**
 > - Sound is done; CI is green on v3-sound and v3-fw.
 > - Screen is far along on the real orrery.h. The fw scaffolding is green (RAM ~10 KB left for composer + screen).
