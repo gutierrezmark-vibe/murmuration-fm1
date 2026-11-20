@@ -758,6 +758,11 @@ static void o_drums_step(uint32_t step)
             o_drum(W->lane[1], 18 + (int32_t)(o_r2() % 12u), O_LANE_PAN[1], o_human() + (int32_t)o_swing(), ORR_F_GHOST);
         }
     }
+    if (!last_bar && !S.runup && S.sec_bar % 8u == 7u && step >= 14u && S.dl >= 2u) {   /* a phrase's end: a pickup */
+        o_drum(step == 14u ? ORR_DRUM_TOMHI : ORR_DRUM_TOM, 52 + (int32_t)(o_r2() % 12u), step == 14u ? 0.3f : -0.2f,
+               o_human(), 0);
+        return;
+    }
     if (last_bar && step >= 12u) {
         static const uint8_t FILL[4] = {ORR_DRUM_TOMHI, ORR_DRUM_TOMHI, ORR_DRUM_TOM, ORR_DRUM_TOM};
         o_drum(FILL[step - 12u], 60 + 10 * (int32_t)(step - 12u), 0.4f - 0.25f * (float)(step - 12u), o_human(), 0);
@@ -834,9 +839,9 @@ static void o_plan(int first)
     bars = secs * o_bpm() / 240.0f;
     if (first) {
         S.plan[0] = ORR_SEC_DAWN;
-        S.plan_len[0] = (uint8_t)o_r4(bars * 0.45f, 8, 16);
+        S.plan_len[0] = 8;                /* a short dawn: the first flare comes within about a minute */
         S.plan[1] = ORR_SEC_ASCENT;
-        S.plan_len[1] = (uint8_t)o_r4(bars - (float)S.plan_len[0], 8, 16);
+        S.plan_len[1] = (uint8_t)o_r4(bars - 8.0f, 8, 16);
         S.plan_n = 2;
     } else {
         uint32_t z = o_r4(bars * 0.4f, 8, 32), b = o_r4(bars * 0.3f, 8, 24), a = o_r4(bars - (float)(z + b), 8, 16);
@@ -878,6 +883,13 @@ static void o_orchestrate(void)
         S.ml = (uint8_t)ml;
         for (k = 0; k < ORR_MAX_PLANETS; k++)
             o_planet_cfg(k, 0);
+    }
+    if (S.sec_bar && S.sec_bar % 8u == 0u && !S.runup) {   /* each 8-bar phrase: one or two planets change orbit */
+        uint32_t a = o_n1(n), b2 = o_n1(n);
+        if (S.pl[a].warp == 0.0f)
+            o_planet_cfg(a, 0);
+        if (b2 != a && o_f1() < 0.5f && S.pl[b2].warp == 0.0f)
+            o_planet_cfg(b2, 0);
     }
     for (k = 0; k < ORR_MAX_PLANETS; k++) {
         S.pl[k].on = k < n;
