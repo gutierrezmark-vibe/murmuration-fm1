@@ -1,5 +1,13 @@
 # Handoff prompt: paste this into a new chat
 
+> **20 Nov 2026, 12:35: v3 ORRERY MVP READY FOR MARK (newest; read this first).** All four helpers finished and merged
+> into `v3-orrery` (tag `v3-orrery-mvp`). CI green on dev-v3-fw (run 44791789575, 27 tests). Emulator 240 MHz: PASS;
+> CPU peak 60% (PULSAR), others 51-56%; screen ~20 fps; RAM nearly full (~1.8 KB left). Installed in
+> emulator/my-firmware/murmur.fwsc (v2 backed up in backups/). Demo: firmware/docs/audio/v3-demo.wav = Desktop
+> "Murmuration 3 ORRERY demo.wav" (160 s: NEBULA held chord -> PULSAR REC flare -> AURORA tune -> canon). Screens:
+> firmware/docs/img/v3-*.png. Notes: firmware/NOTES.md v3 section. Known limits: worlds 5-8 less polished, comet
+> melodies are short phrases, not checked on real hardware. Waiting for Mark's verdict. main untouched, nothing flashed.
+
 > **WHY SESSIONS "DROP" (diagnosed 20 Nov):** Brio (2.1.1) stops a session exactly **10 minutes after the main chat
 > goes idle** (its watchdog `idleStopAfterSeconds`), even while background helpers are still working; that kills them.
 > Every drop matched to the second. Fix: while helpers run, the main chat must stay busy (wait on them in the turn,
