@@ -4140,8 +4140,8 @@ static void header(uint32_t now)
         int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], C_NOW);   /* what just changed: yellow, as the knob turned */
         cv_text(x + 8, 6, &FONT_B, ui.msg[1], C_HI);
     } else {
-        cv_text(10, 6, &FONT_B, "MURMUR", C_GRAY);
-        char nm[16];
+        cv_text(10, 6, &FONT_B, set.arp_on == PL_ORRERY ? PART_NAME[set.part % NPART] : "MURMUR", C_GRAY);
+        char nm[16];                     /* (ORRERY: the part the page edits, then its sound) */
         sound_title(set.preset, nm);
         cv_text(230 - text_w(&FONT_B, nm), 6, &FONT_B, nm, C_AMB);
     }
@@ -4420,6 +4420,19 @@ static void state_line(uint32_t now)     /* the arp and hold under PLAY and REC,
     cv_begin(240, 28, C_BG);
     cv_text(10, 0, &FONT_XS, "PLAY", C_DIM);
     cv_text(10, 12, &FONT_B, PLAY_NAME[set.arp_on % NPLAY], set.arp_on ? C_HI : C_GRAY);
+    if (set.arp_on == PL_ORRERY) {           /* ORRERY: the part ARP picked where the hold was, the world where the
+                                              * chance (PLAY's name is wider: the columns a little right) */
+        cv_text(66, 0, &FONT_XS, "PART", C_DIM);
+        cv_text(66, 12, &FONT_B, PART_NAME[set.part % NPART], C_HI);
+        cv_text(126, 0, &FONT_XS, "TEMPO", C_DIM);
+        param_text(P_TEMPO, t);
+        cv_text(126, 12, &FONT_B, t, ui.tempo_at && now - ui.tempo_at < 400u ? C_NOW : C_AMB);
+        cv_text(184, 0, &FONT_XS, "WORLD", C_DIM);
+        cv_text(184, 12, &FONT_B, ws_world((uint32_t)set.p[P_WORLD])->name, ui.chance_at && now - ui.chance_at < 400u
+                                                                             ? C_NOW : C_AMB);
+        cv_blit(0, 212);
+        return;
+    }
     if (set.arp_on == PL_BOUNCE) {           /* BOUNCE: the scale where the hold was, SIDES where the chance */
         static const char *const SC_SHORT[NSCALE] = {"MAJ", "MIN", "DOR", "MIX", "HMIN"};
         t[0] = 0;
