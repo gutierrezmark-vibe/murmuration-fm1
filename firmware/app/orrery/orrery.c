@@ -64,6 +64,7 @@ static struct {
     o_pend_t q[O_NQ];
     uint8_t  nq;
     /* harmony */
+    uint8_t  pcycles;
     uint8_t  key, key_pending, prog, pidx, bars_left, chord_bars, next_root, next_ok, force_i, last_flare;
     o_chord_t ch;
     uint8_t  sun[4], nsun, sun_out[4];  /* the pad's voicing, and the notes sounding (with the octave then) */
@@ -449,13 +450,25 @@ static const orr_chord_t *o_prog_chord(uint32_t idx)
 {
     return &S.W->prog[S.prog % ORR_NPROG][idx % S.W->plen[S.prog % ORR_NPROG]];
 }
+/* a slow progression (two long chords: a pedal) only where the music is quiet */
+static int o_prog_ok(uint32_t p)
+{
+    uint32_t i, bars = 0;
+    for (i = 0; i < S.W->plen[p]; i++)
+        bars += S.W->prog[p][i].bars;
+    return S.W->plen[p] > 2u || bars < 8u || S.sec == ORR_SEC_DAWN || S.sec == ORR_SEC_DRIFT || S.sec == ORR_SEC_AFTERGLOW;
+}
 static void o_pick_prog(void)
 {
-    uint32_t p = o_n1(ORR_NPROG);
-    if (p == S.prog)
-        p = (p + 1u + o_n1(ORR_NPROG - 1u)) % ORR_NPROG;
+    uint32_t p = S.prog, tries;
+    for (tries = 0; tries < 8u; tries++) {
+        p = o_n1(ORR_NPROG);
+        if (p != S.prog && o_prog_ok(p))
+            break;
+    }
     S.prog = (uint8_t)p;
     S.pidx = 0;
+    S.pcycles = 0;
 }
 /* the next chord of the progression (TENSION may borrow, or put an applied dominant before it) */
 static void o_next_chord(void)
@@ -473,6 +486,8 @@ static void o_next_chord(void)
     } else {
         c = *o_prog_chord(S.pidx);
         S.pidx = (uint8_t)((S.pidx + 1u) % S.W->plen[S.prog]);
+        if (S.pidx == 0u && ++S.pcycles >= 2u + (S.W->plen[S.prog] <= 2u ? 0u : 1u))
+            o_pick_prog();                /* two or three rounds of one progression, then another */
         if (t > 0.6f && c.root != 0 && o_f1() < (t - 0.6f) * 1.4f) {   /* a borrowed / chromatic chord */
             uint8_t bars = c.bars;
             c = S.W->borrow[o_n1(3)];
@@ -639,6 +654,8 @@ static void o_planets_tick(void)
     }
 }
 
+static int o_keys_hold(void);            /* 1: the player holds a chord: the harmony stays */
+
 /* ---- the moon (bass) ---- */
 static int32_t o_bass_note(uint32_t pc)
 {
@@ -673,6 +690,8 @@ static void o_moon_step(uint32_t step)
         return;
     for (i = step + 1u; i < len && pat[i] == '-'; i++)
         hold++;
+    if (o_keys_hold() && (c == 'A' || c == 'b' || c == '3'))
+        c = 'R';                          /* the player's chord: its own notes only */
     switch (c) {
     case '5': note = o_bass_note(o_pc((int32_t)S.ch.bass + (int32_t)o_fifth())); break;
     case '8': note = o_bass_note(S.ch.bass) + 12; break;
@@ -750,7 +769,6 @@ static void o_comet_bar(void);
 static void o_comet_step(uint32_t step);
 static void o_comet_flare(void);
 static void o_keys_tick(void);
-static int o_keys_hold(void);            /* 1: the player holds a chord: the harmony stays */
 static int32_t o_canon_note(uint32_t k, uint32_t j, int32_t reg, int *ok);
 
 static int32_t o_planet_note(uint32_t k, uint32_t j)
@@ -784,6 +802,8 @@ static void o_start_section(uint32_t i)
     S.sec_len = S.plan_len[i];
     S.sec_bar = 0;
     o_info(ORR_EV_SECTION, S.sec);
+    if (S.W && S.sec != ORR_SEC_ZENITH && !S.runup)
+        o_pick_prog();                    /* each section its own progression (the flare picks ZENITH's) */
 }
 /* the sections up to the next conjunction: (DAWN, ASCENT) at the start; then ZENITH, a breath (AFTERGLOW, or
  * ORBIT when FORM is low), maybe a DRIFT / ORBIT, and an ASCENT whose end is the next flare. TENSION and FORM set
@@ -1067,6 +1087,12 @@ static const int8_t O_CT4[6][4] = {{0, 1, 2, -1}, {0, 4, 3, 1}, {0, -1, 0, 4}, {
 static const int8_t O_CT5[6][5] = {{0, 3, 2, 4, 3}, {0, -2, -1, 1, 0}, {4, 3, 1, 2, 0}, {0, 1, 4, 2, 1}, {0, 2, 4, 3, 1}, {0, -1, 2, 1, 4}};
 static const int8_t O_CT6[6][6] = {{0, 1, 2, 4, 2, 1}, {0, 2, 1, 3, 2, 4}, {4, 2, 3, 1, 2, 0}, {0, -1, 0, 2, 4, 3}, {0, 3, 2, 1, 2, -1}, {0, 1, 0, 4, 3, 2}};
 
+typedef struct {
+    uint8_t n, span, tune;
+    int8_t  deg[O_MAXM], semi[O_MAXM];
+    uint8_t on[O_MAXM], dur[O_MAXM];
+} o_motif_t;
+static o_motif_t O_B;                     /* the other theme (B: the quiet sections' melody) */
 static struct {
     uint8_t n, span, tune, tune_first, tune_req, flare_req;   /* the motif */
     int8_t  deg[O_MAXM], semi[O_MAXM];
@@ -1079,8 +1105,22 @@ static struct {
     int8_t  b_deg[O_MAXM + 2], b_semi[O_MAXM + 2];
     int8_t  centre_off;
     float   glow;
-    uint8_t last;
+    uint8_t last, theme;                  /* theme: 0 = A is in the arrays above, 1 = B is */
 } C;
+static void o_theme_swap(void)
+{
+    o_motif_t t;
+    uint32_t i;
+    t = O_B;
+    O_B.n = C.n, O_B.span = C.span, O_B.tune = C.tune;
+    for (i = 0; i < O_MAXM; i++)
+        O_B.deg[i] = C.deg[i], O_B.semi[i] = C.semi[i], O_B.on[i] = C.on[i], O_B.dur[i] = C.dur[i];
+    C.n = t.n, C.span = t.span, C.tune = t.tune;
+    for (i = 0; i < O_MAXM; i++)
+        C.deg[i] = t.deg[i], C.semi[i] = t.semi[i], C.on[i] = t.on[i], C.dur[i] = t.dur[i];
+    C.theme ^= 1u;
+}
+static void o_theme(uint32_t want) { if (C.theme != want) o_theme_swap(); }
 
 #define O_KR 16
 static struct {
@@ -1211,6 +1251,8 @@ static void o_statement(uint32_t op)
 static void o_phrase_start(const uint8_t *ops, uint32_t len)
 {
     uint32_t i;
+    o_theme(ops == O_TTUNE || ops == O_TFLARE ? 0u
+            : (S.sec == ORR_SEC_AFTERGLOW || S.sec == ORR_SEC_DRIFT) ? 1u : 0u);
     C.active = 1;
     C.len = (uint8_t)len;
     C.bar_i = 0;
@@ -1243,14 +1285,18 @@ static void o_comet_bar(void)
     }
     if (C.flare_req) {                    /* the flare: the motif, augmented, triumphant */
         C.flare_req = 0;
-        if (S.nflare % 2u == 0u && !C.tune)
+        o_theme(1);                       /* a new B every other flare, a new A every third */
+        if (S.nflare % 2u == 0u)
+            o_motif_new();
+        o_theme(0);
+        if (S.nflare % 3u == 0u && !C.tune)
             o_motif_new();
         o_phrase_start(O_TFLARE, 4);
     } else if (C.tune_req && !S.runup) {  /* the player's tune comes back, as it was played */
         C.tune_req = 0;
         o_phrase_start(O_TTUNE, 4);
     } else if (!C.active && !S.runup && bar >= C.rest_until && (S.sec_bar % 4u == 0u || S.sec_bar % 4u == 2u)) {
-        float p = S.p.comets * (S.sec == ORR_SEC_ZENITH ? 1.1f : S.sec == ORR_SEC_AFTERGLOW ? 0.9f
+        float p = S.p.comets * (S.sec == ORR_SEC_ZENITH ? 1.1f : S.sec == ORR_SEC_AFTERGLOW ? 1.15f
                                 : S.sec == ORR_SEC_DAWN ? 0.35f : S.sec == ORR_SEC_DRIFT ? 0.6f : 0.8f);
         if (C.dev == 0u && S.p.comets >= 0.15f && (S.sec == ORR_SEC_ASCENT || (S.sec == ORR_SEC_DAWN && S.sec_bar >= 4u)))
             p = 1.0f;                     /* the first melody comes early: within the first minute */
@@ -1357,7 +1403,11 @@ static void o_comet_reset(void)
     uint32_t i;
     for (i = 0; i < sizeof C; i++)
         b[i] = 0;
+    o_motif_new();                        /* B, then A */
+    o_theme_swap();
     o_motif_new();
+    o_theme_swap();
+    C.theme = 0;
 }
 static void o_keys_reset(void)
 {
@@ -1474,6 +1524,7 @@ static void o_adopt_tune(void)
 {
     uint32_t i, n = K.tune_n, at = 0;
     float st = (float)O_TPS * S.spt;
+    o_theme(0);
     C.n = (uint8_t)n;
     C.tune = 1;
     C.tune_first = K.tune[0];
