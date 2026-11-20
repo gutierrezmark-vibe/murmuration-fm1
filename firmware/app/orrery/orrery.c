@@ -1004,6 +1004,7 @@ static void o_align_now(void)
 }
 
 /* ---- the clock ---- */
+static void o_comet_world(void);
 static void o_world_apply(void)
 {
     uint32_t k;
@@ -1018,6 +1019,7 @@ static void o_world_apply(void)
     for (k = 0; k < ORR_MAX_PLANETS; k++)
         o_planet_cfg(k, 0);
     o_info(ORR_EV_WORLD, S.world);
+    o_comet_world();
 }
 static void o_bar_start(void)
 {
@@ -1403,6 +1405,16 @@ static void o_comet_step(uint32_t step)
             C.last = (uint8_t)o_iclamp(note, 0, 127);
         }
     C.glow *= 0.92f;
+}
+static void o_comet_world(void)         /* a new world: its own themes (a player's tune stays) */
+{
+    C.active = 0;
+    if (C.tune)
+        return;
+    o_theme(1);
+    o_motif_new();
+    o_theme(0);
+    o_motif_new();
 }
 static void o_comet_flare(void) { C.flare_req = S.p.comets >= 0.02f; }
 static void o_comet_view(orr_view_t *v)
