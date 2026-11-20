@@ -1348,7 +1348,7 @@ static void o_comet_bar(void)
             p = 1.0f;                     /* the first melody comes early: within the first minute */
         if (o_f1() < p) {
             uint32_t st = C.dev < 1u ? 0u : C.dev < 3u ? 1u : 2u;
-            if (S.p.comets > 0.45f && S.sec_bar % 4u == 0u && o_f1() < S.p.comets && S.sec_len - S.sec_bar >= 8u)
+            if (S.p.comets > 0.45f && S.sec_bar % 4u == 0u && o_f1() < S.p.comets && (int)S.sec_len - (int)S.sec_bar >= 8)
                 o_phrase_start(O_T8[st == 0u ? 0u : o_n1(st == 1u ? 2u : 3u)], 8);
             else
                 o_phrase_start(O_T4[st == 0u ? (o_r1() & 1u ? 0u : 2u) : o_n1(st == 1u ? 3u : 5u)], 4);
