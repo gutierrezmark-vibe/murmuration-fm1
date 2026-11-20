@@ -89,6 +89,7 @@ static struct {
     o_planet_t pl[ORR_MAX_PLANETS];
     float    moon_glow;
     uint8_t  moon_note;
+    uint8_t  tick_notes[ORR_MAX_PLANETS], tick_nn;   /* the planets' notes this tick */
 } S;
 
 /* ---- small helpers ---- */
@@ -623,7 +624,21 @@ static void o_planet_fire(uint32_t k, uint32_t s)
     if (pl->presence < 0.04f)
         return;
     note = o_planet_note(k, j);
+    while (note > 88 + o_oct())           /* sparkle, not a whistle */
+        note -= 12;
     delay = o_human();
+    {                                     /* another planet sang this very note on this tick: just glow */
+        uint32_t i;
+        for (i = 0; i < S.tick_nn; i++)
+            if (S.tick_notes[i] == (uint8_t)note) {
+                pl->glow = 1.0f;
+                if (j < ORR_MAX_BEADS)
+                    pl->bglow[j] = 1.0f;
+                return;
+            }
+        if (S.tick_nn < ORR_MAX_PLANETS)
+            S.tick_notes[S.tick_nn++] = (uint8_t)note;
+    }
     vel = 58 + (int32_t)(34.0f * S.se) + (j == 0 ? 16 : (s % 4u == 0u ? 7 : 0)) + (int32_t)(o_r2() % 13u) - 6;
     if (o_f2() < 0.12f)
         vel -= 22;                       /* a ghost */
@@ -1070,6 +1085,7 @@ static void o_tick_run(int32_t off)
         S.tension *= 0.995f;
     x = (float)(S.tick - S.flare_tick) / (2.0f * (float)O_TPBAR);
     S.flare = S.nflare && x < 1.0f ? (1.0f - x) * (1.0f - x) : 0.0f;
+    S.tick_nn = 0;
     o_planets_tick();
     {                                     /* glows fade (~0.25 s) */
         float g = 1.0f - S.spt / (0.25f * ORR_SR);
