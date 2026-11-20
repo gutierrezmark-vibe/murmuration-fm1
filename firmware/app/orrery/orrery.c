@@ -917,8 +917,8 @@ static void o_orchestrate(void)
         int32_t d = S.se < 0.3f ? 0 : S.se < 0.5f ? 1 : S.se < 0.72f ? 2 : 3;
         if (S.sec == ORR_SEC_AFTERGLOW || S.sec == ORR_SEC_DAWN)
             d = S.se < 0.45f ? 0 : 1;
-        if (S.sec == ORR_SEC_ZENITH && d < 2)
-            d = 2;
+        if (S.sec == ORR_SEC_ZENITH && d < 2 && S.p.energy >= 0.25f)
+            d = 2;                        /* (an ambient ENERGY keeps the peak drumless but for the flare's hit) */
         S.dl = (uint8_t)d;
     }
 }
