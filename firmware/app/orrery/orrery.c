@@ -1883,7 +1883,6 @@ void orr_align(void) { S.align_req = 1; }
 void orr_restrike(void)
 {
     S.nsun = 0;
-    S.align_req = S.align_req;
     o_keys_reset();
     if (S.ch.n) {
         int32_t t = S.toff;
