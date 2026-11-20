@@ -138,7 +138,7 @@ int main(int argc, char **argv)
                 if ((int)cur_bar == chord_bar) { orr_key_down(62, 90); orr_key_down(65, 90); orr_key_down(69, 90); orr_key_down(72, 90); }
                 if ((int)cur_bar == chord_bar + 2) { orr_key_up(62); orr_key_up(65); orr_key_up(69); orr_key_up(72); }
             }
-            if (tune_bar >= 0 && (int)cur_bar == tune_bar) {   /* a tune: E G A G E D, a quarter note apart */
+            if (tune_bar >= 0 && (int)cur_bar >= tune_bar) {   /* a tune: E G A G E D, a quarter note apart */
                 static const uint8_t TN[6] = {64, 67, 69, 67, 64, 62};
                 static int ti = 0;
                 static uint32_t next = 0;
@@ -165,7 +165,7 @@ int main(int argc, char **argv)
                     nname(nb, e.note);
                     if (e.part == ORR_COMET && !(e.flags & ORR_F_KEY)) {
                         char x[16];
-                        snprintf(x, sizeof x, "%s%s ", step % 4 == 0 ? "" : "", nb);
+                        snprintf(x, sizeof x, "%d:%s ", step, nb);
                         if (strlen(b->comet) + strlen(x) < sizeof b->comet - 1) strcat(b->comet, x);
                         b->ncomet++;
                         if (!seen[e.note]) seen[e.note] = 1, distinct_comet++;

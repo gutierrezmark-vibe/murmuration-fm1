@@ -64,9 +64,12 @@ static struct {
     o_pend_t q[O_NQ];
     uint8_t  nq;
     /* harmony */
+    uint8_t  pcycles;
     uint8_t  key, key_pending, prog, pidx, bars_left, chord_bars, next_root, next_ok, force_i, last_flare;
     o_chord_t ch;
-    uint8_t  sun[4], nsun;
+    uint8_t  sun[4], nsun, sun_out[4];  /* the pad's voicing, and the notes sounding (with the octave then) */
+    int8_t   sun_oct;
+    uint8_t  sun_tmp[4];
     char     name[2][12];
     uint8_t  name_i;
     float    sun_bloom;
@@ -78,10 +81,15 @@ static struct {
     uint32_t conj_bar, runup_tick, flare_tick;
     uint8_t  runup, runup_bars, align_req, nflare, ml, dl;
     float    flare, tension;
+    uint32_t pulse_at;                  /* external clock: the block its last new pulse came in, pulses since */
+    uint16_t pulse_n;
+    uint8_t  pulse_seen;
+    float    ext_spt;
     /* planets, moon */
     o_planet_t pl[ORR_MAX_PLANETS];
     float    moon_glow;
     uint8_t  moon_note;
+    uint8_t  tick_notes[ORR_MAX_PLANETS], tick_nn;   /* the planets' notes this tick */
 } S;
 
 /* ---- small helpers ---- */
@@ -140,7 +148,21 @@ static void o_note(uint8_t part, int32_t note, int32_t vel, int32_t gate, float 
 {
     o_push(ORR_EV_NOTE, part, note, vel, gate, pan, delay, flags, 0, 0);
 }
-static void o_off(uint8_t part, int32_t note, int32_t delay) { o_push(ORR_EV_OFF, part, note, 1, 0, 0.0f, delay, 0, 0, 0); }
+static void o_off(uint8_t part, int32_t note, int32_t delay)
+{
+    int i;
+    int32_t n = note;
+    while (n > 108)
+        n -= 12;
+    while (n < 24)
+        n += 12;
+    for (i = 0; i < S.nq; i++)            /* its note-on not out yet: then neither goes out */
+        if (S.q[i].kind == ORR_EV_NOTE && S.q[i].part == part && S.q[i].note == n && S.q[i].gate == ORR_HELD) {
+            S.q[i] = S.q[--S.nq];
+            return;
+        }
+    o_push(ORR_EV_OFF, part, note, 1, 0, 0.0f, delay, 0, 0, 0);
+}
 static void o_info(uint8_t kind, uint8_t value) { o_push(kind, ORR_SUN, 0, 1, 0, 0.0f, 0, 0, 0, value); }
 static void o_drum(uint8_t id, int32_t vel, float pan, int32_t delay, uint8_t flags)
 {
@@ -181,7 +203,15 @@ static void o_name_chord(void)
     uint32_t i = 0;
     for (s = o_pcname(S.ch.root); *s && i < 11u; s++)
         d[i++] = *s;
-    for (s = S.ch.sus ? (S.ch.n > 3 ? "7sus4" : "sus4") : S.ch.suffix; *s && i < 11u; s++)
+    {
+        const char *sus = "sus4";
+        uint32_t k;
+        for (k = 0; k < S.ch.n; k++)
+            if (S.ch.iv[k] == 10 || S.ch.iv[k] == 11)
+                sus = S.ch.iv[k] == 10 ? "7sus4" : "maj7sus4";
+        s = S.ch.sus ? sus : S.ch.suffix;
+    }
+    for (; *s && i < 11u; s++)
         d[i++] = *s;
     if (S.ch.bass != S.ch.root && i < 9u) {
         d[i++] = '/';
@@ -331,13 +361,15 @@ static void o_sun_update(int restrike, int32_t vel_add, uint8_t flags)
     uint32_t i, j;
     int32_t vel = (int32_t)((float)S.W->sun_vel * (0.8f + 0.45f * S.se)) + vel_add;
     o_voice(&S.ch, nv);
+    if (S.nsun && S.sun_oct != S.p.octave)
+        restrike = 1;                    /* OCT moved: all of it again, where it is now */
     for (i = 0; i < S.nsun; i++) {
         int keep = !restrike;
         for (j = 0; j < 4u && keep; j++)
             if (nv[j] == S.sun[i])
                 break;
         if (!keep || j == 4u)
-            o_off(ORR_SUN, S.sun[i] + o_oct(), 0);
+            o_off(ORR_SUN, S.sun_out[i], 0);
     }
     for (j = 0; j < 4u; j++) {
         int had = 0;
@@ -347,9 +379,25 @@ static void o_sun_update(int restrike, int32_t vel_add, uint8_t flags)
             o_note(ORR_SUN, nv[j] + o_oct(), vel - 4 * (int32_t)j + (int32_t)(o_r2() % 7u), ORR_HELD,
                    -0.5f + 0.333f * (float)j, (int32_t)(o_r2() % 400u) + (int32_t)j * 90, flags);
     }
-    for (j = 0; j < 4u; j++)
+    for (j = 0; j < 4u; j++) {
+        int32_t o = nv[j] + o_oct();
+        uint32_t same = 4u;
+        for (i = 0; i < S.nsun && !restrike; i++)
+            if (nv[j] == S.sun[i])
+                same = i;
+        if (same < 4u)
+            o = S.sun_out[same];
+        else
+            while (o > 108)
+                o -= 12;
+        S.sun_tmp[j] = (uint8_t)o;
+    }
+    for (j = 0; j < 4u; j++) {
         S.sun[j] = nv[j];
+        S.sun_out[j] = S.sun_tmp[j];
+    }
     S.nsun = 4;
+    S.sun_oct = S.p.octave;
 }
 
 /* make the chord: c relative to the key; colour from TENSION (+bonus) */
@@ -415,13 +463,25 @@ static const orr_chord_t *o_prog_chord(uint32_t idx)
 {
     return &S.W->prog[S.prog % ORR_NPROG][idx % S.W->plen[S.prog % ORR_NPROG]];
 }
+/* a slow progression (two long chords: a pedal) only where the music is quiet */
+static int o_prog_ok(uint32_t p)
+{
+    uint32_t i, bars = 0;
+    for (i = 0; i < S.W->plen[p]; i++)
+        bars += S.W->prog[p][i].bars;
+    return S.W->plen[p] > 2u || bars < 8u || S.sec == ORR_SEC_DAWN || S.sec == ORR_SEC_DRIFT || S.sec == ORR_SEC_AFTERGLOW;
+}
 static void o_pick_prog(void)
 {
-    uint32_t p = o_n1(ORR_NPROG);
-    if (p == S.prog)
-        p = (p + 1u + o_n1(ORR_NPROG - 1u)) % ORR_NPROG;
+    uint32_t p = S.prog, tries;
+    for (tries = 0; tries < 8u; tries++) {
+        p = o_n1(ORR_NPROG);
+        if (p != S.prog && o_prog_ok(p))
+            break;
+    }
     S.prog = (uint8_t)p;
     S.pidx = 0;
+    S.pcycles = 0;
 }
 /* the next chord of the progression (TENSION may borrow, or put an applied dominant before it) */
 static void o_next_chord(void)
@@ -439,6 +499,8 @@ static void o_next_chord(void)
     } else {
         c = *o_prog_chord(S.pidx);
         S.pidx = (uint8_t)((S.pidx + 1u) % S.W->plen[S.prog]);
+        if (S.pidx == 0u && ++S.pcycles >= 2u + (S.W->plen[S.prog] <= 2u ? 0u : 1u))
+            o_pick_prog();                /* two or three rounds of one progression, then another */
         if (t > 0.6f && c.root != 0 && o_f1() < (t - 0.6f) * 1.4f) {   /* a borrowed / chromatic chord */
             uint8_t bars = c.bars;
             c = S.W->borrow[o_n1(3)];
@@ -562,7 +624,21 @@ static void o_planet_fire(uint32_t k, uint32_t s)
     if (pl->presence < 0.04f)
         return;
     note = o_planet_note(k, j);
+    while (note > 88 + o_oct())           /* sparkle, not a whistle */
+        note -= 12;
     delay = o_human();
+    {                                     /* another planet sang this very note on this tick: just glow */
+        uint32_t i;
+        for (i = 0; i < S.tick_nn; i++)
+            if (S.tick_notes[i] == (uint8_t)note) {
+                pl->glow = 1.0f;
+                if (j < ORR_MAX_BEADS)
+                    pl->bglow[j] = 1.0f;
+                return;
+            }
+        if (S.tick_nn < ORR_MAX_PLANETS)
+            S.tick_notes[S.tick_nn++] = (uint8_t)note;
+    }
     vel = 58 + (int32_t)(34.0f * S.se) + (j == 0 ? 16 : (s % 4u == 0u ? 7 : 0)) + (int32_t)(o_r2() % 13u) - 6;
     if (o_f2() < 0.12f)
         vel -= 22;                       /* a ghost */
@@ -605,6 +681,8 @@ static void o_planets_tick(void)
     }
 }
 
+static int o_keys_hold(void);            /* 1: the player holds a chord: the harmony stays */
+
 /* ---- the moon (bass) ---- */
 static int32_t o_bass_note(uint32_t pc)
 {
@@ -639,6 +717,8 @@ static void o_moon_step(uint32_t step)
         return;
     for (i = step + 1u; i < len && pat[i] == '-'; i++)
         hold++;
+    if (o_keys_hold() && (c == 'A' || c == 'b' || c == '3'))
+        c = 'R';                          /* the player's chord: its own notes only */
     switch (c) {
     case '5': note = o_bass_note(o_pc((int32_t)S.ch.bass + (int32_t)o_fifth())); break;
     case '8': note = o_bass_note(S.ch.bass) + 12; break;
@@ -693,6 +773,11 @@ static void o_drums_step(uint32_t step)
             o_drum(W->lane[1], 18 + (int32_t)(o_r2() % 12u), O_LANE_PAN[1], o_human() + (int32_t)o_swing(), ORR_F_GHOST);
         }
     }
+    if (!last_bar && !S.runup && S.sec_bar % 8u == 7u && step >= 14u && S.dl >= 2u) {   /* a phrase's end: a pickup */
+        o_drum(step == 14u ? ORR_DRUM_TOMHI : ORR_DRUM_TOM, 52 + (int32_t)(o_r2() % 12u), step == 14u ? 0.3f : -0.2f,
+               o_human(), 0);
+        return;
+    }
     if (last_bar && step >= 12u) {
         static const uint8_t FILL[4] = {ORR_DRUM_TOMHI, ORR_DRUM_TOMHI, ORR_DRUM_TOM, ORR_DRUM_TOM};
         o_drum(FILL[step - 12u], 60 + 10 * (int32_t)(step - 12u), 0.4f - 0.25f * (float)(step - 12u), o_human(), 0);
@@ -716,7 +801,6 @@ static void o_comet_bar(void);
 static void o_comet_step(uint32_t step);
 static void o_comet_flare(void);
 static void o_keys_tick(void);
-static int o_keys_hold(void);            /* 1: the player holds a chord: the harmony stays */
 static int32_t o_canon_note(uint32_t k, uint32_t j, int32_t reg, int *ok);
 
 static int32_t o_planet_note(uint32_t k, uint32_t j)
@@ -738,6 +822,10 @@ static float o_bpm(void)
     float b = S.p.tempo_bpm > 0.0f ? S.p.tempo_bpm : (float)S.W->bpm;
     return o_clamp(b, 20.0f, 300.0f);
 }
+static void o_set_spt(void)
+{
+    S.spt = (S.p.ext_clock && S.ext_spt > 0.0f) ? S.ext_spt : ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+}
 static uint32_t o_r4(float x, uint32_t lo, uint32_t hi)   /* bars, to a multiple of 4 */
 {
     int32_t b = ((int32_t)(x + 2.0f) / 4) * 4;
@@ -750,6 +838,8 @@ static void o_start_section(uint32_t i)
     S.sec_len = S.plan_len[i];
     S.sec_bar = 0;
     o_info(ORR_EV_SECTION, S.sec);
+    if (S.W && S.sec != ORR_SEC_ZENITH && !S.runup)
+        o_pick_prog();                    /* each section its own progression (the flare picks ZENITH's) */
 }
 /* the sections up to the next conjunction: (DAWN, ASCENT) at the start; then ZENITH, a breath (AFTERGLOW, or
  * ORBIT when FORM is low), maybe a DRIFT / ORBIT, and an ASCENT whose end is the next flare. TENSION and FORM set
@@ -764,9 +854,9 @@ static void o_plan(int first)
     bars = secs * o_bpm() / 240.0f;
     if (first) {
         S.plan[0] = ORR_SEC_DAWN;
-        S.plan_len[0] = (uint8_t)o_r4(bars * 0.45f, 8, 16);
+        S.plan_len[0] = 8;                /* a short dawn: the first flare comes within about a minute */
         S.plan[1] = ORR_SEC_ASCENT;
-        S.plan_len[1] = (uint8_t)o_r4(bars - (float)S.plan_len[0], 8, 16);
+        S.plan_len[1] = (uint8_t)o_r4(bars - 8.0f, 8, 16);
         S.plan_n = 2;
     } else {
         uint32_t z = o_r4(bars * 0.4f, 8, 32), b = o_r4(bars * 0.3f, 8, 24), a = o_r4(bars - (float)(z + b), 8, 16);
@@ -809,6 +899,13 @@ static void o_orchestrate(void)
         for (k = 0; k < ORR_MAX_PLANETS; k++)
             o_planet_cfg(k, 0);
     }
+    if (S.sec_bar && S.sec_bar % 8u == 0u && !S.runup) {   /* each 8-bar phrase: one or two planets change orbit */
+        uint32_t a = o_n1(n), b2 = o_n1(n);
+        if (S.pl[a].warp == 0.0f)
+            o_planet_cfg(a, 0);
+        if (b2 != a && o_f1() < 0.5f && S.pl[b2].warp == 0.0f)
+            o_planet_cfg(b2, 0);
+    }
     for (k = 0; k < ORR_MAX_PLANETS; k++) {
         S.pl[k].on = k < n;
         if (S.pl[k].on && (S.pl[k].presence < 0.01f || fabsf(S.pl[k].cfg_e - S.se) > 0.2f) && S.pl[k].warp == 0.0f)
@@ -820,8 +917,8 @@ static void o_orchestrate(void)
         int32_t d = S.se < 0.3f ? 0 : S.se < 0.5f ? 1 : S.se < 0.72f ? 2 : 3;
         if (S.sec == ORR_SEC_AFTERGLOW || S.sec == ORR_SEC_DAWN)
             d = S.se < 0.45f ? 0 : 1;
-        if (S.sec == ORR_SEC_ZENITH && d < 2)
-            d = 2;
+        if (S.sec == ORR_SEC_ZENITH && d < 2 && S.p.energy >= 0.25f)
+            d = 2;                        /* (an ambient ENERGY keeps the peak drumless but for the flare's hit) */
         S.dl = (uint8_t)d;
     }
 }
@@ -907,6 +1004,7 @@ static void o_align_now(void)
 }
 
 /* ---- the clock ---- */
+static void o_comet_world(void);
 static void o_world_apply(void)
 {
     uint32_t k;
@@ -917,10 +1015,11 @@ static void o_world_apply(void)
     S.prog = 0;
     S.pidx = 0;
     S.bars_left = 1;
-    S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+    o_set_spt();
     for (k = 0; k < ORR_MAX_PLANETS; k++)
         o_planet_cfg(k, 0);
     o_info(ORR_EV_WORLD, S.world);
+    o_comet_world();
 }
 static void o_bar_start(void)
 {
@@ -968,6 +1067,7 @@ static void o_tick_run(int32_t off)
         S.align_req = 0;
         o_align_now();
     }
+    o_keys_tick();                        /* (first: a chord pressed now is what this tick plays) */
     if (tib == 0u)
         o_bar_start();
     if (tib == 2u * O_TPB && S.ch.sus && S.bars_left == S.chord_bars)
@@ -987,8 +1087,8 @@ static void o_tick_run(int32_t off)
         S.tension *= 0.995f;
     x = (float)(S.tick - S.flare_tick) / (2.0f * (float)O_TPBAR);
     S.flare = S.nflare && x < 1.0f ? (1.0f - x) * (1.0f - x) : 0.0f;
+    S.tick_nn = 0;
     o_planets_tick();
-    o_keys_tick();
     {                                     /* glows fade (~0.25 s) */
         float g = 1.0f - S.spt / (0.25f * ORR_SR);
         uint32_t k, j;
@@ -1033,6 +1133,12 @@ static const int8_t O_CT4[6][4] = {{0, 1, 2, -1}, {0, 4, 3, 1}, {0, -1, 0, 4}, {
 static const int8_t O_CT5[6][5] = {{0, 3, 2, 4, 3}, {0, -2, -1, 1, 0}, {4, 3, 1, 2, 0}, {0, 1, 4, 2, 1}, {0, 2, 4, 3, 1}, {0, -1, 2, 1, 4}};
 static const int8_t O_CT6[6][6] = {{0, 1, 2, 4, 2, 1}, {0, 2, 1, 3, 2, 4}, {4, 2, 3, 1, 2, 0}, {0, -1, 0, 2, 4, 3}, {0, 3, 2, 1, 2, -1}, {0, 1, 0, 4, 3, 2}};
 
+typedef struct {
+    uint8_t n, span, tune;
+    int8_t  deg[O_MAXM], semi[O_MAXM];
+    uint8_t on[O_MAXM], dur[O_MAXM];
+} o_motif_t;
+static o_motif_t O_B;                     /* the other theme (B: the quiet sections' melody) */
 static struct {
     uint8_t n, span, tune, tune_first, tune_req, flare_req;   /* the motif */
     int8_t  deg[O_MAXM], semi[O_MAXM];
@@ -1045,8 +1151,22 @@ static struct {
     int8_t  b_deg[O_MAXM + 2], b_semi[O_MAXM + 2];
     int8_t  centre_off;
     float   glow;
-    uint8_t last;
+    uint8_t last, theme;                  /* theme: 0 = A is in the arrays above, 1 = B is */
 } C;
+static void o_theme_swap(void)
+{
+    o_motif_t t;
+    uint32_t i;
+    t = O_B;
+    O_B.n = C.n, O_B.span = C.span, O_B.tune = C.tune;
+    for (i = 0; i < O_MAXM; i++)
+        O_B.deg[i] = C.deg[i], O_B.semi[i] = C.semi[i], O_B.on[i] = C.on[i], O_B.dur[i] = C.dur[i];
+    C.n = t.n, C.span = t.span, C.tune = t.tune;
+    for (i = 0; i < O_MAXM; i++)
+        C.deg[i] = t.deg[i], C.semi[i] = t.semi[i], C.on[i] = t.on[i], C.dur[i] = t.dur[i];
+    C.theme ^= 1u;
+}
+static void o_theme(uint32_t want) { if (C.theme != want) o_theme_swap(); }
 
 #define O_KR 16
 static struct {
@@ -1177,6 +1297,8 @@ static void o_statement(uint32_t op)
 static void o_phrase_start(const uint8_t *ops, uint32_t len)
 {
     uint32_t i;
+    o_theme(ops == O_TTUNE || ops == O_TFLARE ? 0u
+            : (S.sec == ORR_SEC_AFTERGLOW || S.sec == ORR_SEC_DRIFT) ? 1u : 0u);
     C.active = 1;
     C.len = (uint8_t)len;
     C.bar_i = 0;
@@ -1209,14 +1331,18 @@ static void o_comet_bar(void)
     }
     if (C.flare_req) {                    /* the flare: the motif, augmented, triumphant */
         C.flare_req = 0;
-        if (S.nflare % 2u == 0u && !C.tune)
+        o_theme(1);                       /* a new B every other flare, a new A every third */
+        if (S.nflare % 2u == 0u)
+            o_motif_new();
+        o_theme(0);
+        if (S.nflare % 3u == 0u && !C.tune)
             o_motif_new();
         o_phrase_start(O_TFLARE, 4);
     } else if (C.tune_req && !S.runup) {  /* the player's tune comes back, as it was played */
         C.tune_req = 0;
         o_phrase_start(O_TTUNE, 4);
     } else if (!C.active && !S.runup && bar >= C.rest_until && (S.sec_bar % 4u == 0u || S.sec_bar % 4u == 2u)) {
-        float p = S.p.comets * (S.sec == ORR_SEC_ZENITH ? 1.1f : S.sec == ORR_SEC_AFTERGLOW ? 0.9f
+        float p = S.p.comets * (S.sec == ORR_SEC_ZENITH ? 1.1f : S.sec == ORR_SEC_AFTERGLOW ? 1.15f
                                 : S.sec == ORR_SEC_DAWN ? 0.35f : S.sec == ORR_SEC_DRIFT ? 0.6f : 0.8f);
         if (C.dev == 0u && S.p.comets >= 0.15f && (S.sec == ORR_SEC_ASCENT || (S.sec == ORR_SEC_DAWN && S.sec_bar >= 4u)))
             p = 1.0f;                     /* the first melody comes early: within the first minute */
@@ -1280,6 +1406,16 @@ static void o_comet_step(uint32_t step)
         }
     C.glow *= 0.92f;
 }
+static void o_comet_world(void)         /* a new world: its own themes (a player's tune stays) */
+{
+    C.active = 0;
+    if (C.tune)
+        return;
+    o_theme(1);
+    o_motif_new();
+    o_theme(0);
+    o_motif_new();
+}
 static void o_comet_flare(void) { C.flare_req = S.p.comets >= 0.02f; }
 static void o_comet_view(orr_view_t *v)
 {
@@ -1323,7 +1459,11 @@ static void o_comet_reset(void)
     uint32_t i;
     for (i = 0; i < sizeof C; i++)
         b[i] = 0;
+    o_motif_new();                        /* B, then A */
+    o_theme_swap();
     o_motif_new();
+    o_theme_swap();
+    C.theme = 0;
 }
 static void o_keys_reset(void)
 {
@@ -1440,6 +1580,7 @@ static void o_adopt_tune(void)
 {
     uint32_t i, n = K.tune_n, at = 0;
     float st = (float)O_TPS * S.spt;
+    o_theme(0);
     C.n = (uint8_t)n;
     C.tune = 1;
     C.tune_first = K.tune[0];
@@ -1486,7 +1627,12 @@ static int32_t o_canon_note(uint32_t k, uint32_t j, int32_t reg, int *ok)
     shift = 12 * ((reg + 6 - (int32_t)K.ctune[0] + 120) / 12 - 10);
     note += shift;
     *ok = 1;
-    return o_snap(note, o_chord_scale());
+    {                                     /* the player's notes as played, unless outside the key and the chord */
+        uint32_t m = S.ch.mask, i;
+        for (i = 0; i < S.W->nscale; i++)
+            m |= 1u << o_pc(S.key + S.W->scale[i]);
+        return o_snap(note, m);
+    }
 }
 static void o_key_event(uint8_t note, uint8_t vel)
 {
@@ -1523,12 +1669,8 @@ static void o_key_event(uint8_t note, uint8_t vel)
                 break;
             }
         o_echo_off(note);
-        if (K.chord) {
-            if (!K.nheld)
-                o_chord_end();
-            else
-                o_reharm();
-        }
+        if (K.chord && !K.nheld)          /* (letting go one by one keeps the chord until the last is up) */
+            o_chord_end();
     }
 }
 static void o_keys_tick(void)
@@ -1632,7 +1774,7 @@ void orr_init(uint32_t seed, const orr_params_t *p)
     S.key = S.W->key;
     S.key_pending = O_NOKEY;
     S.last_flare = 9;
-    S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+    o_set_spt();
     S.next_tick = 0.0f;
     S.ml = (uint8_t)(S.p.motion * 3.99f);
     S.prog = 0;                           /* (every world's first progression starts at home) */
@@ -1644,6 +1786,11 @@ void orr_init(uint32_t seed, const orr_params_t *p)
     for (i = 0; i < ORR_MAX_PLANETS; i++)
         o_planet_cfg(i, 0);
     o_comet_reset();
+    {
+        uint8_t *k = (uint8_t *)&K;
+        for (i = 0; i < sizeof K; i++)
+            k[i] = 0;
+    }
     o_keys_reset();
 }
 void orr_set(const orr_params_t *p)
@@ -1652,7 +1799,7 @@ void orr_set(const orr_params_t *p)
     o_take(p);
     S.world_next = p ? (uint8_t)(p->world & 7u) : w;
     if (S.world_next == S.world)
-        S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+        o_set_spt();
 }
 void orr_advance(uint32_t n)
 {
@@ -1665,7 +1812,7 @@ void orr_advance(uint32_t n)
         return;
     while (S.next_tick < (float)n) {
         o_tick_run((int32_t)S.next_tick);
-        S.spt = ORR_SR * 60.0f / (o_bpm() * (float)ORR_PPQN);
+        o_set_spt();
         S.next_tick += S.spt;
     }
     S.next_tick -= (float)n;
@@ -1673,7 +1820,20 @@ void orr_advance(uint32_t n)
 void orr_tick(void) { o_tick_run((int32_t)S.last_n); }
 void orr_clock_pulse(void)
 {
-    uint32_t i;
+    uint32_t i, now = S.samples - S.last_n;
+    if (S.pulse_seen && now != S.pulse_at) {  /* the tempo from the pulses (for the gates' lengths) */
+        float spt = (float)(now - S.pulse_at) / (4.0f * (float)(S.pulse_n ? S.pulse_n : 1u));
+        if (spt > 20.0f && spt < 2000.0f)
+            S.ext_spt = S.ext_spt > 0.0f ? S.ext_spt + 0.25f * (spt - S.ext_spt) : spt;
+        S.pulse_n = 0;
+        S.pulse_at = now;
+    } else if (!S.pulse_seen) {
+        S.pulse_seen = 1;
+        S.pulse_at = now;
+    }
+    S.pulse_n++;
+    if (S.ext_spt > 0.0f)
+        S.spt = S.ext_spt;
     for (i = 0; i < 4u; i++)
         orr_tick();
 }
@@ -1723,7 +1883,6 @@ void orr_align(void) { S.align_req = 1; }
 void orr_restrike(void)
 {
     S.nsun = 0;
-    S.align_req = S.align_req;
     o_keys_reset();
     if (S.ch.n) {
         int32_t t = S.toff;
