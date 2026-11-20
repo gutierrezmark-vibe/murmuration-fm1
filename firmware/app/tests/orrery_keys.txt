@@ -15,7 +15,6 @@ key 14 up
 wait 3000
 expect orr_v_held 0
 # a short tune: single notes, each within 1.5 s of the last (D E F# A G)
-expect orr_keyecho 0
 tapkey 9 100
 wait 350
 tapkey 11 100
@@ -26,9 +25,10 @@ tapkey 16 100
 wait 350
 tapkey 14 100
 wait 300
-expect orr_keyecho >0
+expect orr_keyecho >12
+expect orr_v_tune >3
 wait 2500
-expect orr_v_tune >0
+expect orr_v_canon 1
 wait 8000
 shot orrery_tune.png
 expect orr_notes >30
