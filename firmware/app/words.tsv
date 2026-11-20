@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Murmuration 2's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say. From Mighty Arp's.
+# Murmuration 3's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say. From Mighty Arp's.
 # url: https://gutierrezmark-vibe.github.io/murmuration-fm1/words/
 # (a guess until this firmware has a site)
 MURMUR	murmur
@@ -14,3 +14,7 @@ DOR	dorian
 MIX	mixolydian
 HMIN	harmonic minor
 BPM	B P M
+ORRERY 2	orrery two
+HOME 2	home two
+DRUMS: THE WORLD'S KIT	drums: the world's kit
+BERLIN-SCHOOL DRIVE	Berlin school drive

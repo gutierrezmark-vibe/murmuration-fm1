@@ -1,4 +1,4 @@
-# Murmuration 2's build settings (tools/build.py). Forked from Mighty Arp's (Nick Culbertson, MPL-2.0).
+# Murmuration 3's build settings (tools/build.py). Forked from Mighty Arp's (Nick Culbertson, MPL-2.0).
 name = "Murmur"                # names the build's files: app/build/murmur.fwsc (APP_NAME is in app.h)
 id_prefix = "FM-1_6876"       # package identity, Murmuration's own (v1's too): dev FM-1_687600, releases FM-1_6876XXYY (tools/xxyy.py)
 usb_manufacturer = "Murmuration"
@@ -11,13 +11,13 @@ ble = false                    # Bluetooth MIDI: off
 cpu2 = true                    # the second core renders part of the voices
 cpu2_fallback = true           # a unit whose second core misreads: one core until power-off, not a restart
 # the site (tools/make_site.py)
-tagline = "Bouncing notes: balls in a spinning shape under a night sky, every wall a note of the scale"
+tagline = "ORRERY: a tiny solar system that plays a whole piece of music: chords that move, planets in polyrhythm, a bass moon, comet melodies, drums, and a flare when the planets align"
 repo = "https://github.com/gutierrezmark-vibe/murmuration-fm1"
 licence = "MPL-2.0"
 credits = "Sound engine and synth pages from Mighty Arp by Nick Culbertson (Moby Pixel), MPL-2.0. Built on fm1-base by Charles Vestal and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments). Murmuration v1 was a fork of AMB-1 by Charles Vestal."
 # firmware.json, for firmware hubs (base/docs/FIRMWARE-JSON.md)
 title = "Murmuration"
 author = "Mark Gutierrez"
-description = "Murmuration 2: bouncing notes. Balls bounce inside a slowly spinning shape in a night sky; every wall is a note of the scale, and a ball hitting it plays that note, louder and brighter the harder it hits. Gravity, spin, bounce and wind keep the rhythm tumbling; a key drops in a ball that sings its own note. A 4-op FM / subtractive synth (from Mighty Arp) with pages for its envelopes, filter, LFO and effects, plus Mighty Arp's arp, sequencer and keys modes."
+description = "Murmuration 3: ORRERY. A tilted 3-D solar system on the screen plays a whole piece by itself: the sun holds a slowly moving, voice-led chord, up to five planets sing chord tones in interlocking polyrhythms, the moon plays the bass, comets carry melodies that develop, the drums come and go as the piece builds, peaks and breaks down. When the planets line up (or on REC) the music flares. Hold a chord and the whole system follows it; play a short tune and it comes back as a canon. Eight worlds, each its own harmony, tempo, sounds and sky. Four knobs (ENERGY, TENSION, MOTION, SPACE) and four more (PLANETS, DRUMS, COMETS, FORM) steer it; each part's sound can be edited on the synth pages. Also: BOUNCE (v2's bouncing notes) and KEYS, on Mighty Arp's 4-op FM / subtractive synth."
 tags = ["synth", "fm", "generative", "ambient", "sequencer"]
-screenshot = "docs/img/v2-bounce.png"   # for the hubs' cards: square, 240 x 240
+screenshot = "docs/img/v3-flare.png"   # for the hubs' cards: square, 240 x 240

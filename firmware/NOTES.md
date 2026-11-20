@@ -1,5 +1,75 @@
 # Firmware progress log (Murmur)
 
+## v3: Murmuration 3, ORRERY (20 Nov 2026, branch v3-fw)
+Spec: `plan/v3-orrery.md`. Logs: `plan/v3-log-fw.md` (this), `v3-log-composer.md`, `v3-log-sound.md`, `v3-log-screen.md`.
+v2 (BOUNCE) is below; it is still in the firmware (PLAY).
+
+**What it is**: a tiny solar system on the screen that plays a whole piece by itself. The SUN holds a voice-led chord
+that moves, up to 5 PLANETS sing chord tones in polyrhythms, the MOON plays bass, COMETS carry melodies that develop,
+drums come and go as the form builds (DAWN, DRIFT, ORBIT, ASCENT, ZENITH, AFTERGLOW); when the planets line up (or on
+REC) it FLARES. Eight worlds (NEBULA, PULSAR, AURORA, ECLIPSE, TIDES, SOLSTICE, QUASAR, VOID), each its own harmony,
+tempo, sounds and sky.
+
+**Who made what**: composer `app/orrery/` (orrery.c, worlds.c), multi-part sound `app/dsp/engine.c` +
+`worlds_sound.c` (+ worlds_data.h, a const table in flash), screen `app/orrery_screen.c` (included into app.c), and
+the integration in `app/app.c` (this branch): the ORRERY mode, controls, saves, MIDI, tests, CI.
+
+**Controls (ORRERY)**: HOME = ENERGY, TENSION, MOTION, SPACE; HOME again = PLANETS, DRUMS, COMETS, FORM (the knob row
+shows while a knob moves). ALGORITHM = WORLD (a title card; the music takes over at the next bar). SELECT = tempo.
+ARP = the next PART (SUN, PLANETS, MOON, COMET, DRUMS; a card shows it). ENV, LFO, EDIT, SEL then edit that part's
+sound; PRESETS gives the part a factory sound. FX = the shared effects. REC = ALIGN (2 bars, then a flare). Keys:
+hold 2+ = the system follows your chord; a short tune (notes within 1.5 s) = it becomes the theme and the planets
+canon it; one tap = the key centre. OCT-/+ = register. SAVE (on HOME) = world, knobs, the parts' sounds.
+PLAY = ORRERY -> BOUNCE -> KEYS (ARP and SEQ stay in the code for Mighty Arp's tests, not on PLAY). Boots in ORRERY.
+
+**How it is wired (app.c)**: each render block the knobs go to the composer (`orr_set`), it runs its clock over the
+block (`orr_advance`), its events are played at their exact sample (NOTE -> `eng_note_on_part` with pan, OFF ->
+`eng_note_off_part`, DRUM -> `eng_drum`), its macros go to `eng_macros` (flare, tension) and its section energy and
+SPACE swell drive the world's sounds (`ws_part`, `ws_fx`). Each part plays exactly its world's sound; a knob the player
+turns takes over just that setting (the knobs show the world's sound as near as they can). The selected part's sound
+lives where Mighty Arp's pages expect it, so every synth page works unchanged. MIDI clock in drives the composer.
+USB MIDI out: SUN, PLANETS, MOON, COMET on channels 1-4, drums on 10 (General MIDI notes).
+
+**Saves**: tag MUR3 / user bank MUU3 (a v1, v2 or Mighty Arp save is never misread: it loads as new). 9 new knobs
+(75), the selected part, the 5 parts' sounds, the world.
+
+**Room on the chip**: image 370728 B; RAM .data+.bss 96528 of 98304 B (tight: 1.8 KB left); pool 331220 of 344064 B.
+To fit: the screen canvas is 240 x 120 (was 240 x 144; the bounce sky and the splash drawn to fit, the orrery screen in
+two 60-row halves), the knob maps and the engine's buffers in the pool, one shared 3.8 KB scratch buffer.
+
+**CI**: run 44789936571 on df9348c green: device build plus all 27 tests (Mighty Arp's 19 with MURMUR_MA_TESTS=1,
+v2's 2 with =2, the bounce engine, the sound harness, the composer's own test, and ORRERY's: `app/tests/orrery.txt`
+(boots into ORRERY and plays within 2 s, HOME 2, a world change, REC -> a flare, SAVE + reboot keeps world and knobs,
+PLAY round), `orrery_keys.txt` (a held chord, a tune -> canon), `orrery_parts.txt` (ARP + ENV attack change one part
+only, LFO, PRESETS, a world change resets the parts)). Pre-release `dev-v3-fw` (murmur.fwsc, screens.zip, gen.zip).
+
+**Emulator** (listen.mjs, 240 MHz; scripts in `tests/emu/`): `check.txt` 100 s PASS, sound 100/100 s from second 1;
+REC at 20 s -> flare at 23 s (about 8 dB louder, the screen blazes); the held chord shows HELD CHORD, the tune TUNE
+then CANON; NEBULA, PULSAR, AURORA, ECLIPSE each look and sound different; ARP + ENV edit the PLANETS.
+
+**CPU** (GLOBAL page, ENERGY 100, SPACE 100, through a REC flare; now / peak): NEBULA 48/55, PULSAR 59/60, AURORA
+46/51, ECLIPSE 54/56, TIDES 46/52, SOLSTICE 47/54, QUASAR 47/55, VOID 46/54. Two cores, no drops. Read straight after
+the orrery screen drew through a flare: the same (the screen runs outside the audio's share). Under 70 %. The orrery
+screen draws about 20 frames a second in the emulator. Real FM-1 to confirm.
+
+**Listen / look**: `docs/audio/v3-demo.wav` (160 s: NEBULA with a held Dm7, PULSAR with a REC flare at 70 s, AURORA
+with a played tune -> canon; also on the Desktop as "Murmuration 3 ORRERY demo.wav"). Screenshots `docs/img/v3-*.png`
+(calm, busy, flare, chord, canon, each world, world-card, part, env, home2, cpu).
+
+**Try it**: `gh release download dev-v3-fw -R gutierrezmark-vibe/murmuration-fm1 -p murmur.fwsc -D /tmp/v3fw --clobber`,
+then `node emulator/tools/listen.mjs /tmp/v3fw/murmur.fwsc --mhz 240 --seconds 100 --script
+firmware/tests/emu/check.txt --out /tmp/run` (or copy murmur.fwsc into emulator/my-firmware/ and open the emulator).
+
+**Choices made (for Mark)**: PLAY skips ARP and SEQ (spec: ORRERY -> BOUNCE -> KEYS). The DRUMS part has no synth voices:
+its SOUND page TONE, STRIKE (drive), DETUNE (tune) and ENV's DECAY move the world's kit; PRESETS on DRUMS does nothing.
+A world change gives every part its new world's sound (your part edits are for the world you are in). BOUNCE and KEYS
+play the part selected in ORRERY. App messages (SAVED etc.) are spoken but not drawn over the orrery (its own cards are).
+
+**Known issues**: RAM is nearly full (1.8 KB): anything new needs room found first. TIDES, SOLSTICE, QUASAR, VOID are
+playable but less tuned than the first four (composer's note). The emulator's timing is a model: CPU and frame rate to
+be checked on a real FM-1. Not flashed to any device.
+
+
 ## v2: Murmuration 2, bouncing notes (16 Nov 2026, branch v2-fw)
 Spec: `plan/v2-bounce.md`. Step-by-step log: `plan/v2-log-fw.md`. v1 (the flock, on AMB-1) is below and at tag `v1-flock`.
 
