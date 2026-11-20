@@ -249,7 +249,7 @@ static int real_run(const char *dir, const char *only)
             samples += 256u;
             while (orr_pop(&ev))
                 ;
-            ms = (uint32_t)((double)samples * 1000.0 / ORR_SR);
+            ms = (uint32_t)((double)samples * 1000.0 / (double)ORR_SR);
             if (ms < frame * 33u)
                 continue;
             frame++;
@@ -266,7 +266,7 @@ static int real_run(const char *dir, const char *only)
             if (!(got & 1) && ms >= 12000u) {
                 got |= 1;
                 snprintf(name, sizeof name, "w%u-calm", w + 1);
-            } else if (!(got & 2) && ms >= 30000u && ms < 70000u && v.energy >= peak_e && v.energy > 0.6f) {
+            } else if (!(got & 2) && ms >= 30000u && ms < 70000u && v.flare < 0.02f && v.energy >= peak_e && v.energy > 0.6f) {
                 peak_e = v.energy;
                 if (ms > 60000u || v.energy > 0.85f) {
                     got |= 2;

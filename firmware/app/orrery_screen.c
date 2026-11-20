@@ -909,7 +909,7 @@ static void os_sun(const os_world_t *w, uint32_t style)
     float g = orsc.glow, R = (7.5f + 1.6f * g) * w->size, cx = (float)OS_OX, cy = (float)OS_OY;
     float beat = (1.0f - orsc.beat_phase) * (1.0f - orsc.beat_phase);
     uint32_t k, nray = style == SUN_ECLIPSE ? 40u : style == SUN_VOID ? 10u : 28u;
-    os_glow(cx, cy, (40.0f + 22.0f * g) * w->size + (style == SUN_SOLSTICE ? 20.0f : 0.0f), w->halo,
+    os_glow(cx, cy, (40.0f + 22.0f * g) * (style == SUN_SOLSTICE ? 1.1f : w->size), w->halo,
             (style == SUN_VOID ? 60u : 110u) + (uint32_t)(100.0f * g));
     if (style != SUN_ECLIPSE)
         os_glow(cx, cy, R * 2.4f, os_mix(w->edge, w->core, 0.4f), 170u + (uint32_t)(80.0f * g));
@@ -918,9 +918,9 @@ static void os_sun(const os_world_t *w, uint32_t style)
             float ang = (float)k / 10.0f + orsc.t * 0.004f, L = 70.0f + 30.0f * os_sinf(orsc.t * 0.07f + (float)k * 0.31f);
             float ux = os_cosf(ang), uy = os_sinf(ang), px = -uy, py = ux;
             int32_t j;
-            for (j = -3; j <= 3; j++)
-                os_line(cx + px * (float)j, cy + py * (float)j, cx + ux * L + px * (float)j * 2.5f,
-                        cy + uy * L + py * (float)j * 2.5f, w->accent, 30 - 6 * (j < 0 ? -j : j), 0);
+            for (j = -2; j <= 2; j++)
+                os_line(cx + px * (float)j, cy + py * (float)j, cx + ux * L + px * (float)j * 3.5f,
+                        cy + uy * L + py * (float)j * 3.5f, w->accent, 34 - 8 * (j < 0 ? -j : j), 0);
         }
     for (k = 0; k < nray; k++) {         /* the corona: rays of breathing length, slowly turning */
         uint32_t h = os_hash(k * 131u + 7u);
