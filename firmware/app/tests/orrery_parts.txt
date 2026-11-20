@@ -1,0 +1,43 @@
+# Murmuration 3: ARP picks the part, the synth pages edit that part only
+wait 1000
+expect orr_part 0
+tap ARP
+expect orr_part 1
+wait 1500
+shot orrery_part.png
+# ENV: the PLANETS' attack 0, then 100; the SUN's stays its own
+tap ENV
+expect page 2
+spin K1 -100
+expect attack 0
+expect orr_atk1 0
+expect orr_atk0 >0
+spin K1 100
+expect attack 100
+expect orr_atk1 100
+expect orr_atk0 <100
+# back to the SUN: its own attack on the knob; the PLANETS kept theirs
+tap ARP
+tap ARP
+tap ARP
+tap ARP
+expect orr_part 0
+expect attack <100
+expect orr_atk1 100
+# LFO on the SUN's sound
+tap LFO
+expect page 3
+spin K3 60
+expect vibrato >0
+# PRESETS: the selected part a factory sound (no longer its world's)
+expect orr_selworld 1
+turn PRESET 1
+expect orr_selworld 0
+# a world change: every part its world's sound again
+tap HOME
+turn ALGO 2
+expect world 2
+expect orr_selworld 1
+expect orr_atk1 <100
+wait 3000
+expect orr_notes >0

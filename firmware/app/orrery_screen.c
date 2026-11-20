@@ -56,10 +56,14 @@ static inline const char *orr_screen_part_name(uint32_t part) { return OS_PART[p
 /* the bands: the canvas (240 x 144) as two halves of 72 rows, drawn in turn: one is drawn while the other's transfer
  * runs (the panel's SPI takes ~21 ms a full screen; lcd_blit waits for the transfer before it, so a half is free
  * again by the time it is drawn into). Bands: rows 0-71, 72-143, 144-215, 216-239 */
+#if CV_MAX >= 2u * 240u * 72u
 #define OS_HALF 72
-#if CV_MAX >= 2u * 240u * OS_HALF
+#define OS_HALVES 2
+#elif CV_MAX >= 2u * 240u * 60u          /* (v3-fw: the canvas is 240 x 120, app.h: two halves of 60 rows, 4 bands) */
+#define OS_HALF 60
 #define OS_HALVES 2
 #else
+#define OS_HALF 72
 #define OS_HALVES 1                      /* (a smaller canvas: one half, the transfers waited for) */
 #endif
 #define OS_OX 120                        /* the sun on the screen */
