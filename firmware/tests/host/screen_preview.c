@@ -3,7 +3,7 @@
 /* Murmuration 3's screen preview: app/orrery_screen.c compiled on the Mac (screen_shim.h stands in for the
  * firmware's canvas), driven by a view, writing PNG frames to /tmp/orrery-frames/ (or argv[1]).
  * The view: the REAL composer (app/orrery/orrery.c) when built with -DSCREEN_REAL_COMPOSER (screen_preview.sh does
- * when it is there), else a scripted stand-in (screen_fake/). Prints each frame's cost (pixels blended, host time). */
+ * when it is there), else a scripted view. Prints each frame's cost (pixels blended, host time). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -127,6 +127,7 @@ static void fake_view(orr_view_t *v, const scene_t *sc, float t)
             ph = target + d * (1.0f - align);
         }
         p->active = 1;
+        p->presence = 1.0f;
         p->radius = (float)k / 4.0f * 0.95f + 0.05f;
         p->ecc = 0.04f + 0.03f * (float)k;
         p->tilt = 0.03f * (float)(k % 3);
@@ -167,7 +168,7 @@ static void fake_view(orr_view_t *v, const scene_t *sc, float t)
     }
     v->tension = sc->tension;
     v->flare = sc->flare;
-    v->beat_phase = fmodf(t * 1.6f, 1.0f);
+    v->beat_phase = fmodf(t * 1.6f, 4.0f);
     v->beat = (uint8_t)((int)(t * 1.6f) & 3);
     v->world = sc->world;
     snprintf(v->chord, sizeof v->chord, "%s", sc->chord);
@@ -197,26 +198,110 @@ static void fill_in(orr_screen_in_t *in, const scene_t *sc, uint32_t now)
 }
 
 static const scene_t SCENES[] = {
-    {"calm", 0, 2, 0, 0.0f, 0.0f, 20.0f, "Cmaj7", "SPARSE", 0, 0, 0, 0},
-    {"busy", 1, 5, 1, 0.15f, 0.0f, 41.3f, "Am9", "PEAK", 0, 0, 0, 0},
-    {"buildup", 0, 5, 1, 0.75f, 0.0f, 63.0f, "Fmaj7", "BUILDING", 0, 0, 0, 0},
-    {"aligned", 0, 5, 0, 0.97f, 0.0f, 64.0f, "Gsus4", "BUILDING", 0, 0, 0, 0},
-    {"flare", 0, 5, 1, 0.3f, 1.0f, 65.0f, "Ebmaj7", "PEAK", 0, 0, 0, 0},
-    {"flare-fade", 0, 5, 1, 0.1f, 0.45f, 66.0f, "Ebmaj7", "PEAK", 0, 0, 0, 0},
+    {"calm", 0, 2, 0, 0.0f, 0.0f, 20.0f, "Cmaj7", "DAWN", 0, 0, 0, 0},
+    {"busy", 1, 5, 1, 0.15f, 0.0f, 41.3f, "Am9", "ZENITH", 0, 0, 0, 0},
+    {"buildup", 0, 5, 1, 0.75f, 0.0f, 63.0f, "Fmaj7", "ASCENT", 0, 0, 0, 0},
+    {"aligned", 0, 5, 0, 0.97f, 0.0f, 64.0f, "Gsus4", "ASCENT", 0, 0, 0, 0},
+    {"flare", 0, 5, 1, 0.3f, 1.0f, 65.0f, "Ebmaj7", "ZENITH", 0, 0, 0, 0},
+    {"flare-fade", 0, 5, 1, 0.1f, 0.45f, 66.0f, "Ebmaj7", "ZENITH", 0, 0, 0, 0},
     {"world1", 0, 4, 1, 0.1f, 0.0f, 30.0f, "D6/9", "DRIFT", 0, 0, 0, 0},
-    {"world2", 1, 4, 1, 0.1f, 0.0f, 30.0f, "Em", "PULSE", 0, 0, 0, 0},
-    {"world3", 2, 4, 1, 0.1f, 0.0f, 30.0f, "G/B", "BUILDING", 0, 0, 0, 0},
-    {"world4", 3, 4, 1, 0.1f, 0.0f, 30.0f, "Fm(add9)", "BREAKDOWN", 0, 0, 0, 0},
-    {"world5", 4, 4, 1, 0.1f, 0.0f, 30.0f, "Dm7", "GROOVE", 0, 0, 0, 0},
-    {"world6", 5, 4, 1, 0.1f, 0.0f, 30.0f, "Fadd9", "SPARSE", 0, 0, 0, 0},
-    {"world7", 6, 4, 1, 0.1f, 0.0f, 30.0f, "C+", "PEAK", 0, 0, 0, 0},
-    {"world8", 7, 4, 1, 0.1f, 0.0f, 30.0f, "A5", "SPARSE", 0, 0, 0, 0},
-    {"knobs", 0, 4, 1, 0.2f, 0.0f, 50.0f, "Bbmaj9", "BUILDING", 1, 0, 0, 0},
-    {"part-planets", 0, 4, 1, 0.1f, 0.0f, 50.0f, "Bbmaj9", "BUILDING", 0, 1, 1, 600},
-    {"part-sun", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 1, 600},
-    {"world-card", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "PEAK", 0, 0, 2, 900},
-    {"align", 0, 5, 1, 0.3f, 0.0f, 70.0f, "C#m7", "BUILDING", 0, 0, 3, 700},
+    {"world2", 1, 4, 1, 0.1f, 0.0f, 30.0f, "Em", "ORBIT", 0, 0, 0, 0},
+    {"world3", 2, 4, 1, 0.1f, 0.0f, 30.0f, "G/B", "ASCENT", 0, 0, 0, 0},
+    {"world4", 3, 4, 1, 0.1f, 0.0f, 30.0f, "Fm(add9)", "AFTERGLOW", 0, 0, 0, 0},
+    {"world5", 4, 4, 1, 0.1f, 0.0f, 30.0f, "Dm7", "ORBIT", 0, 0, 0, 0},
+    {"world6", 5, 4, 1, 0.1f, 0.0f, 30.0f, "Fadd9", "DAWN", 0, 0, 0, 0},
+    {"world7", 6, 4, 1, 0.1f, 0.0f, 30.0f, "C+", "ZENITH", 0, 0, 0, 0},
+    {"world8", 7, 4, 1, 0.1f, 0.0f, 30.0f, "A5", "DAWN", 0, 0, 0, 0},
+    {"knobs", 0, 4, 1, 0.2f, 0.0f, 50.0f, "Bbmaj9", "ASCENT", 1, 0, 0, 0},
+    {"part-planets", 0, 4, 1, 0.1f, 0.0f, 50.0f, "Bbmaj9", "ASCENT", 0, 1, 1, 600},
+    {"part-sun", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "ZENITH", 0, 0, 1, 600},
+    {"world-card", 2, 4, 1, 0.1f, 0.0f, 52.0f, "D", "ZENITH", 0, 0, 2, 900},
+    {"align", 0, 5, 1, 0.3f, 0.0f, 70.0f, "C#m7", "ASCENT", 0, 0, 3, 700},
+    {"chord-change", 4, 4, 0, 0.0f, 0.0f, 77.3f, "Bbmaj7", "ORBIT", 0, 0, 0, 0},   /* (Dm7 until 0.5 s before) */
 };
+
+#ifdef SCREEN_REAL_COMPOSER
+/* ---- the real composer: per world, the piece from its start; ALIGN at 70 s; frames saved at its moments */
+static int real_run(const char *dir, const char *only)
+{
+    static const float SECS = 120.0f;
+    uint32_t w;
+    char path[512];
+    for (w = 0; w < 8; w++) {
+        orr_params_t p;
+        orr_view_t v;
+        orr_screen_in_t in;
+        uint32_t samples = 0, frame = 0, ms, got = 0, aligned = 0, flared = 0;
+        float peak_e = 0.0f;
+        char name[64];
+        if (only && (strlen(only) < 6 || only[5] - '1' != (int)w))
+            continue;
+        orr_defaults(&p);
+        p.world = (uint8_t)w;
+        p.energy = 0.7f;
+        orr_init(1234u + w, &p);
+        memset(&orsc, 0, sizeof orsc);
+        memset(&in, 0, sizeof in);
+        in.part_ms = in.world_ms = in.align_ms = ORR_NEVER;
+        while ((float)samples < SECS * ORR_SR) {
+            orr_event_t ev;
+            orr_advance(256u);
+            samples += 256u;
+            while (orr_pop(&ev))
+                ;
+            ms = (uint32_t)((double)samples * 1000.0 / ORR_SR);
+            if (ms < frame * 33u)
+                continue;
+            frame++;
+            if (!aligned && ms >= 70000u) {
+                orr_align();
+                aligned = ms;
+            }
+            in.now = ms;
+            in.align_ms = aligned && ms - aligned < 2000u ? ms - aligned : ORR_NEVER;
+            orr_view(&v);
+            os_stat_px = 0;
+            orr_screen_draw(&v, &in);
+            name[0] = 0;
+            if (!(got & 1) && ms >= 12000u) {
+                got |= 1;
+                snprintf(name, sizeof name, "w%u-calm", w + 1);
+            } else if (!(got & 2) && ms >= 30000u && ms < 70000u && v.energy >= peak_e && v.energy > 0.6f) {
+                peak_e = v.energy;
+                if (ms > 60000u || v.energy > 0.85f) {
+                    got |= 2;
+                    snprintf(name, sizeof name, "w%u-busy", w + 1);
+                }
+            } else if (!(got & 4) && aligned && v.tension > 0.7f) {
+                got |= 4;
+                snprintf(name, sizeof name, "w%u-buildup", w + 1);
+            } else if (!(got & 8) && v.flare > 0.9f) {
+                got |= 8;
+                flared = ms;
+                snprintf(name, sizeof name, "w%u-flare", w + 1);
+            } else if (!(got & 16) && flared && v.flare < 0.55f) {
+                got |= 16;
+                snprintf(name, sizeof name, "w%u-flarefade", w + 1);
+            } else if (!(got & 32) && ms >= 100000u) {
+                got |= 32;
+                snprintf(name, sizeof name, "w%u-late", w + 1);
+            }
+            if (name[0]) {
+                snprintf(path, sizeof path, "%s/%s.png", dir, name);
+                write_png(path, shim_fb, 1);
+                snprintf(path, sizeof path, "%s/%s@2x.png", dir, name);
+                write_png(path, shim_fb, 2);
+                printf("%-16s t %6.1f s  chord %-9s %-9s tension %.2f flare %.2f energy %.2f  blended px %u\n", name,
+                       (double)ms / 1000.0, v.chord, v.section ? v.section : "-", (double)v.tension,
+                       (double)v.flare, (double)v.energy, os_stat_px);
+            }
+        }
+        if ((got & 12) != 12)
+            printf("world %u: no flare caught (got %u)\n", w + 1, got);
+    }
+    return 0;
+}
+#endif
 
 int main(int argc, char **argv)
 {
@@ -229,6 +314,12 @@ int main(int argc, char **argv)
     theme();
     knobs_init();
     orr_screen_init();
+#ifdef SCREEN_REAL_COMPOSER
+    if (!only || !strncmp(only, "world", 5) || !strcmp(only, "real"))
+        real_run(dir, only && strcmp(only, "real") ? only : NULL);
+    if (only && (!strncmp(only, "world", 5) || !strcmp(only, "real")))
+        return 0;
+#endif
     for (s = 0; s < sizeof SCENES / sizeof SCENES[0]; s++) {
         const scene_t *sc = &SCENES[s];
         orr_view_t v;
@@ -242,6 +333,12 @@ int main(int argc, char **argv)
         for (f = 0; f < 40; f++) {           /* settle: 40 frames before the moment (the sky's crossfade) */
             uint32_t now = t0 - (39 - f) * 33u;
             fake_view(&v, sc, (float)now * 0.001f);
+            if (!strcmp(sc->name, "busy"))
+                v.canon = 1;
+            if (!strcmp(sc->name, "calm"))
+                v.tune_len = 5;
+            if (!strcmp(sc->name, "chord-change") && f < 25)
+                snprintf(v.chord, sizeof v.chord, "Dm7");
             fill_in(&in, sc, now);
             if (f == 39) {
                 shim_blits = shim_blit_px = 0;
